@@ -1,0 +1,54 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Jupyter Notebook artifacts
+.ipynb_checkpoints/
+*.ipynb_save
+*.ipynb_bak
+
+# Model checkpoints and saved weights
+*.pt
+*.pth
+*.bin
+*.ckpt
+
+# Preprocessed or intermediate data
+*.csv
+*.npy
+*.npz
+*.pkl
+*.pickle
+data/
+datasets/
+processed/
+preprocessed/
+saved_samples/
+
+# HuggingFace / transformer cache
+cache/
+hf_cache/
+**/cache/
+**/hf_cache/
+
+# Training logs
+*.log
+*.out
+*.err
+
+# System files
+.DS_Store
+Thumbs.db
+
+# IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,238 @@
+# Transformer-Based Extractive Summarization Study
+
+A Comprehensive Evaluation of BERT, RoBERTa, BART, FLAN-T5, and GPT-2 on CNN/DailyMail and Gigaword
+
+## Overview
+
+This repository contains the full codebase, training scripts, evaluation notebooks, and qualitative comparison tools for a large-scale study of **extractive text summarization** using multiple transformer encoder architectures.
+
+The project evaluates five major pretrained models:
+
+- **BERT-base-uncased**
+- **RoBERTa-base**
+- **BART-base (encoder)**
+- **FLAN-T5-small (encoder)**
+- **GPT-2 (decoder-only)**
+
+Each model is trained using a unified pipeline for sentence-level extractive summarization and evaluated on **CNN/DailyMail** and **Gigaword** datasets.
+
+This study includes:
+
+- End-to-end training pipelines
+- Automatic evaluation (ROUGE, METEOR, BERTScore)
+- Qualitative comparison notebooks
+- A full research report summarizing findings
+
+---
+
+## Repository Structure
+
+```
+
+transformer-extractive-summarization-study/
+│
+├── BART_CNN.py
+├── BART_Eval_CNN.ipynb
+├── BART_Eval_GIGA.ipynb
+├── BART_GIGA.py
+│
+├── BERT_BART_ROBERTA_FLAN_T5_GPT2_QUALITATIVE_CNNDAILYMAIL.ipynb
+├── BERT_BART_ROBERTA_FLAN_T5_GPT2_QUALITATIVE_GIGAWORD.ipynb
+│
+├── BERT_CNN.py
+├── Bert_Eval_CNN.ipynb
+├── Bert_Eval_GIGA.ipynb
+├── BERT_GIGA.py
+│
+├── comprehensive_extractive_summarization_transformers_report.pdf
+│
+├── FLAN_T5_CNN.py
+├── FLAN_T5_SMALL_CNN_EVAL.ipynb
+├── FLAN_T5_SMALL_GIGA_Eval.ipynb
+├── FLAN_T5_GIGA.py
+│
+├── GPT-2_CNN.ipynb
+├── GPT2_Giga.py
+├── GPT2-giga.ipynb
+│
+├── README.md
+├── requirements.txt
+├── .gitignore
+│
+├── Roberta_CNN.py
+├── Roberta_Eval_CNN.ipynb
+├── Roberta_Eval_GIGA.ipynb
+└── Roberta_Giga.py
+
+```
+
+---
+
+## Installation
+
+Clone the repo:
+
+```bash
+git clone https://github.com/Shuvam-Chowdhury/transformer-extractive-summarization-study.git
+cd transformer-extractive-summarization-study
+
+```
+
+Install dependencies:
+
+pip install -r requirements.txt
+
+Download NLTK data (if needed):
+
+import nltk
+nltk.download("punkt")
+nltk.download("wordnet")
+
+## Datasets
+
+This project uses HuggingFace Datasets:
+
+• CNN/DailyMail
+
+from datasets import load_dataset
+load_dataset("cnn_dailymail", "3.0.0")
+
+
+•	Gigaword
+
+load_dataset("gigaword")
+
+All preprocessing happens dynamically inside the training scripts.
+
+## Notes
+
+    •	Paths are intentionally left blank for privacy; users must update them in each script.
+    •	All models use sentence-level classification with ROUGE-L-based labeling.
+    •	The repository represents an independent personal research project, fully runnable on local hardware or cloud environments.
+
+## Training
+
+Run training scripts directly for each model / dataset pair.
+
+### CNN/DailyMail
+
+The following scripts train sentence-level extractive models on CNN/DailyMail:
+
+```bash
+python BERT_CNN.py
+python Roberta_CNN.py
+python BART_CNN.py
+python FLAN_T5_CNN.py
+```
+
+For GPT-2 on CNN/DailyMail, training and evaluation are combined in a single notebook:
+
+• GPT-2_CNN.ipynb – runs preprocessing, training, final test evaluation, and saves 100 qualitative examples.
+
+You can open it with:
+jupyter notebook GPT-2_CNN.ipynb
+
+Gigaword:
+For Gigaword, most models are trained via standalone scripts:
+python BERT_GIGA.py
+python Roberta_Giga.py
+python BART_GIGA.py
+python FLAN_T5_GIGA.py
+
+For GPT-2 on Gigaword, training and evaluation are combined in the notebook:
+• GPT-2giga.ipynb (or GPT2-giga.ipynb depending on your filename) – runs preprocessing, training, validation, final test evaluation, and qualitative sample export.
+
+Launch with:
+jupyter notebook GPT-2giga.ipynb
+
+---
+
+## Evaluation
+
+Evaluation is done either via dedicated notebooks or inside the training notebooks, depending on the model.
+
+For most models, evaluation notebooks compute:
+
+- **ROUGE-1 / ROUGE-2 / ROUGE-L**
+- **METEOR**
+- **BERTScore (P / R / F1)**
+
+Examples:
+
+```bash
+jupyter notebook BERT_Eval_CNN.ipynb
+jupyter notebook Bert_Eval_GIGA.ipynb
+jupyter notebook BART_Eval_CNN.ipynb
+jupyter notebook BART_Eval_GIGA.ipynb
+jupyter notebook Roberta_Eval_CNN.ipynb
+jupyter notebook Roberta_Eval_GIGA.ipynb
+jupyter notebook FLAN_T5_SMALL_CNN_EVAL.ipynb
+jupyter notebook FLAN_T5_SMALL_GIGA_Eval.ipynb
+```
+
+
+For GPT-2, there are no separate evaluation notebooks:
+• GPT-2_CNN.ipynb (CNN/DailyMail) and
+• GPT-2giga.ipynb (Gigaword)
+
+both perform training and final evaluation in the same notebook, including metric computation and qualitative summary export.
+
+## Results Summary
+
+CNN/DailyMail:
+
+
+| Model   | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | METEOR | BERTScore F1 |
+| ------- | ---------- | ---------- | ---------- | ------ | ------------ |
+| BERT    | 0.3645       | 0.1497       | 0.2290       | 0.3047   | 0.8643       |
+| RoBERTa | 0.3653       | 0.1487       | 0.2298       | 0.3022   | 0.8651       |
+| BART    | 0.3653       | 0.1502       | 0.2287       | 0.3085   | 0.8645       |
+| FLAN-T5 | 0.3059       | 0.1032       | 0.1876       | 0.2389   | 0.8518       |
+| GPT-2   | 0.3249       | 0.1158       | 0.1969       | 0.2476   | 0.8562       |
+
+Gigaword:
+
+
+| Model   | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | METEOR | BERTScore F1 |
+| ------- | ---------- | ---------- | ---------- | ------ | ------------ |
+| BERT    | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
+| RoBERTa | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
+| BART    | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
+| FLAN-T5 | 0.2995     | 0.1020     | 0.2605     | 0.4160 | 0.8701       |
+| GPT-2   | 0.2904     | 0.1029     | 0.2520     | 0.3926 | 0.8664       |
+
+## Full Research Report
+
+The full PDF report is available:
+
+comprehensive_extractive_summarization_transformers_report.pdf
+
+It includes:
+• Literature review
+• Model architecture overview
+• Training methodology
+• Quantitative results
+• Error analysis
+• Conclusions
+
+## License
+
+This repository is released under the MIT License.
+
+## Acknowledgements
+
+Special thanks to:
+• HuggingFace for transformers and datasets
+• NLTK for linguistic tools
+• ROUGE & BERTScore authors
+• CNN/DailyMail and Gigaword dataset creators
+
+
+
+
+
+
+
+
+
+
