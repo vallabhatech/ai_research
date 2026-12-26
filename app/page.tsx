@@ -38,8 +38,8 @@ export default function SearchPage() {
         <p className="access-no text-archive mb-2">CATALOG SEARCH</p>
         <h1 className="font-serif text-2xl sm:text-3xl text-ink mb-2">Find a paper</h1>
         <p className="text-ink-muted text-sm">
-          Semantic search across 15,000 ML-ArXiv papers, with auto-generated summaries and
-          entity-tagged keywords for each result.
+          Semantic search across 15,000 ML-ArXiv papers, with original abstracts and
+          cosine similarity scores for each result.
         </p>
       </header>
 

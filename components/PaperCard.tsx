@@ -2,7 +2,7 @@ import EntityTag from "./EntityTag";
 import type { SearchResult } from "@/lib/api";
 
 export default function PaperCard({ paper, index }: { paper: SearchResult; index: number }) {
-  const relevance = Math.round(paper.score * 100);
+  const relevance = paper.score.toFixed(3);
 
   return (
     <article className="index-card p-4 sm:p-6 mb-4">
@@ -11,10 +11,10 @@ export default function PaperCard({ paper, index }: { paper: SearchResult; index
           <p className="access-no mb-1">ACCESSION No. {String(index + 1).padStart(3, "0")}</p>
           <h3 className="font-serif text-lg leading-snug text-ink">{paper.title.trim()}</h3>
         </div>
-        <span className="stamp shrink-0 mt-1">{relevance}% MATCH</span>
+        <span className="stamp shrink-0 mt-1">SIMILARITY {relevance}</span>
       </div>
 
-      <p className="text-sm text-ink-muted leading-relaxed mb-4">{paper.summary}</p>
+      <p className="text-sm text-ink-muted leading-relaxed mb-4">{paper.abstract}</p>
 
       {paper.keywords?.length > 0 && (
         <div className="pt-3 border-t hairline">
