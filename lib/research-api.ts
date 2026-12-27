@@ -125,6 +125,71 @@ export type ResearchGapReport = {
   future_work: FutureWorkItem[];
   research_gaps: ResearchGapItem[];
 };
+export type ExtractedKeyword = {
+  term: string;
+  score: number;
+  frequency: number;
+  source: "author_listed" | "extracted";
+  first_page: number | null;
+};
+export type ExtractedReference = {
+  ref_id: string;
+  raw_text: string;
+  year: number | null;
+  page: number | null;
+};
+export type MetadataExtraction = {
+  document_id: string;
+  filename: string;
+  page_count: number;
+  word_count: number;
+  keywords: ExtractedKeyword[];
+  citations: {
+    in_text_count: number;
+    parsed_reference_count: number;
+    top_cited_markers: { marker: string; count: number }[];
+  };
+  references: ExtractedReference[];
+};
+export type ComparisonDocument = {
+  document_id: string;
+  filename: string;
+  title: string | null;
+  page_count: number;
+  word_count: number;
+  keywords: ExtractedKeyword[];
+  citations: MetadataExtraction["citations"];
+  evidence_summary: Record<VerificationStatus, number>;
+  reproducibility: {
+    score: number;
+    readiness_band: ReadinessBand;
+    datasets: string[];
+    metrics: string[];
+    frameworks: string[];
+    hardware: string[];
+    repositories: string[];
+  };
+  gaps_summary: ResearchGapReport["summary_counts"];
+};
+export type ComparisonReport = {
+  comparison_id: string;
+  document_count: number;
+  comparison_note: string;
+  documents: ComparisonDocument[];
+  overlaps: {
+    shared_keywords: string[];
+    shared_datasets: string[];
+    shared_metrics: string[];
+    shared_frameworks: string[];
+    unique_keywords_per_doc: Record<string, string[]>;
+  };
+  pairwise_similarity: {
+    doc_a: string;
+    doc_b: string;
+    lexical_similarity: number;
+  }[];
+  comparison_highlights: string[];
+};
 export type PaperAnalysis = {
   filename: string;
   title: string;
@@ -225,6 +290,23 @@ export const researchApi = {
     if (evidenceReport) body.append("evidence_report", JSON.stringify(evidenceReport));
     if (reproducibilityReport) body.append("reproducibility_report", JSON.stringify(reproducibilityReport));
     return request<ResearchGapReport>("/api/gaps/analyze", { method: "POST", body });
+  },
+  extractMetadata(file: File): Promise<MetadataExtraction> {
+    if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Choose a PDF file.");
+    if (file.size > 20 * 1024 * 1024) throw new Error("Choose a PDF smaller than 20 MB.");
+    const body = new FormData();
+    body.append("file", file);
+    return request<MetadataExtraction>("/api/metadata/extract", { method: "POST", body });
+  },
+  comparePapers(files: File[]): Promise<ComparisonReport> {
+    if (files.length < 2 || files.length > 4) throw new Error("Choose between 2 and 4 PDFs to compare.");
+    const body = new FormData();
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Choose PDF files only.");
+      if (file.size > 20 * 1024 * 1024) throw new Error("Choose PDFs smaller than 20 MB each.");
+      body.append("files", file);
+    }
+    return request<ComparisonReport>("/api/compare/analyze", { method: "POST", body });
   },
   ask(question: string, pages: PaperAnalysis["pages"]) {
     return request<{ answer: string; sources: { score: number; text: string; page: number }[]; grounded: boolean }>(
