@@ -1,238 +1,81 @@
-# Transformer-Based Extractive Summarization Study
+# Transformer Summarization Study + Research-Paper Toolkit
 
-A Comprehensive Evaluation of BERT, RoBERTa, BART, FLAN-T5, and GPT-2 on CNN/DailyMail and Gigaword
+This directory preserves the upstream BERT, RoBERTa, BART, FLAN-T5 and GPT-2 study scripts, notebooks, report and MIT license. A clean, configurable toolkit is added under \`src/\`; use it for supported reproducible runs rather than executing legacy notebooks blindly.
 
-## Overview
+## Available functionality
 
-This repository contains the full codebase, training scripts, evaluation notebooks, and qualitative comparison tools for a large-scale study of **extractive text summarization** using multiple transformer encoder architectures.
+- CPU extractive baseline; no model download.
+- Lazy transformer extractive summarization using sentence embeddings.
+- Lazy abstractive summarization using DistilBART, BART-CNN or FLAN-T5, with tokenizer-aware chunking and reduction.
+- PDF text extraction, best-effort section detection, per-section summaries and page-linked evidence.
+- Author-stated limitations/future work kept separate from low-confidence AI-generated research opportunities.
+- Evidence-based Q&A that returns supporting passages and page numbers, or clearly says no evidence was found.
+- ROUGE-1/2/L, optional METEOR and opt-in BERTScore; JSON/CSV outputs include experiment metadata.
+- Seeded sentence-ranker fine-tuning with train/validation separation at the article level.
 
-The project evaluates five major pretrained models:
+## Install
 
-- **BERT-base-uncased**
-- **RoBERTa-base**
-- **BART-base (encoder)**
-- **FLAN-T5-small (encoder)**
-- **GPT-2 (decoder-only)**
+From the repository root:
 
-Each model is trained using a unified pipeline for sentence-level extractive summarization and evaluated on **CNN/DailyMail** and **Gigaword** datasets.
+\`\`\`bash
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# Linux/macOS: source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r clone/requirements.txt
+\`\`\`
 
-This study includes:
+For the optional FastAPI service, also install \`backend/research-requirements.txt\`.
 
-- End-to-end training pipelines
-- Automatic evaluation (ROUGE, METEOR, BERTScore)
-- Qualitative comparison notebooks
-- A full research report summarizing findings
+## Summarize text
 
----
+\`\`\`bash
+python clone/scripts/summarize.py paper.txt --method extractive --max-sentences 5
+python clone/scripts/summarize.py paper.txt --method transformer-extractive
+python clone/scripts/summarize.py paper.txt --method abstractive --model sshleifer/distilbart-cnn-12-6
+\`\`\`
 
-## Repository Structure
+Transformer models are downloaded only when explicitly selected and cached by Hugging Face. CPU is supported; CUDA is used when available.
 
-```
+## Analyze PDFs and start the API
 
-transformer-extractive-summarization-study/
-│
-├── BART_CNN.py
-├── BART_Eval_CNN.ipynb
-├── BART_Eval_GIGA.ipynb
-├── BART_GIGA.py
-│
-├── BERT_BART_ROBERTA_FLAN_T5_GPT2_QUALITATIVE_CNNDAILYMAIL.ipynb
-├── BERT_BART_ROBERTA_FLAN_T5_GPT2_QUALITATIVE_GIGAWORD.ipynb
-│
-├── BERT_CNN.py
-├── Bert_Eval_CNN.ipynb
-├── Bert_Eval_GIGA.ipynb
-├── BERT_GIGA.py
-│
-├── comprehensive_extractive_summarization_transformers_report.pdf
-│
-├── FLAN_T5_CNN.py
-├── FLAN_T5_SMALL_CNN_EVAL.ipynb
-├── FLAN_T5_SMALL_GIGA_Eval.ipynb
-├── FLAN_T5_GIGA.py
-│
-├── GPT-2_CNN.ipynb
-├── GPT2_Giga.py
-├── GPT2-giga.ipynb
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-│
-├── Roberta_CNN.py
-├── Roberta_Eval_CNN.ipynb
-├── Roberta_Eval_GIGA.ipynb
-└── Roberta_Giga.py
+\`\`\`bash
+uvicorn backend.research_api:app --host 0.0.0.0 --port 8000
+\`\`\`
 
-```
+Open \`http://localhost:8000/docs\`. The API is isolated from the existing 15,000-paper archive and never rebuilds or writes to it. Scanned PDFs without selectable text are rejected; OCR is not bundled.
 
----
+Set \`NEXT_PUBLIC_RESEARCH_API_URL=http://localhost:8000\` in \`.env.local\`, start Next.js with \`npm ci && npm run dev\`, then open \`/analyze\`. Existing search, Ask, Topics and PDF matching continue to use the hosted Gradio Space.
 
-## Installation
+## Fine-tune a sentence classifier
 
-Clone the repo:
+\`\`\`bash
+python clone/scripts/train.py --dataset cnn_dailymail --model bert-base-uncased --examples 500 --epochs 1
+\`\`\`
 
-```bash
-git clone https://github.com/Shuvam-Chowdhury/transformer-extractive-summarization-study.git
-cd transformer-extractive-summarization-study
+This creates ROUGE-L oracle sentence labels, uses a deterministic article-level train/validation split, and saves a checkpoint plus metadata. Start with a small sample; full datasets and pretrained weights require substantial disk, memory and compute. Training is not part of default CI.
 
-```
+## Evaluate
 
-Install dependencies:
+\`\`\`bash
+python clone/scripts/evaluate.py --dataset cnn_dailymail --model extractive --split test --samples 20
+python clone/scripts/evaluate.py --dataset cnn_dailymail --model transformer-extractive --split test --samples 20
+python clone/scripts/evaluate.py --dataset gigaword --model distilbart --split test --samples 20
+\`\`\`
 
-pip install -r requirements.txt
+Outputs are saved under \`clone/results/\` as JSON and CSV. The runner records the model, dataset/config/split, sample count, seed, environment, hardware and latency. BERTScore is opt-in because it downloads an additional model. A metric that could not be calculated is recorded as unavailable, not fabricated.
 
-Download NLTK data (if needed):
+## Tests
 
-import nltk
-nltk.download("punkt")
-nltk.download("wordnet")
+\`\`\`bash
+python -m unittest discover -s clone/tests -v
+python -m compileall -q clone/src clone/scripts backend/research_api.py
+\`\`\`
 
-## Datasets
+Tests use synthetic samples and do not download models or datasets.
 
-This project uses HuggingFace Datasets:
+## Legacy upstream experiments and attribution
 
-• CNN/DailyMail
+Files such as \`BERT_CNN.py\`, \`BART_CNN.py\`, \`Roberta_Giga.py\` and their notebooks are retained. Several inherit intentionally blank local cache/checkpoint/preprocessed paths and begin training during module execution; they are historical upstream source and are **not safe to execute unchanged**. The new CLI replaces the main setup assumptions for a fresh sentence-ranker experiment. It does not claim to reproduce every upstream experiment architecture/result.
 
-from datasets import load_dataset
-load_dataset("cnn_dailymail", "3.0.0")
-
-
-•	Gigaword
-
-load_dataset("gigaword")
-
-All preprocessing happens dynamically inside the training scripts.
-
-## Notes
-
-    •	Paths are intentionally left blank for privacy; users must update them in each script.
-    •	All models use sentence-level classification with ROUGE-L-based labeling.
-    •	The repository represents an independent personal research project, fully runnable on local hardware or cloud environments.
-
-## Training
-
-Run training scripts directly for each model / dataset pair.
-
-### CNN/DailyMail
-
-The following scripts train sentence-level extractive models on CNN/DailyMail:
-
-```bash
-python BERT_CNN.py
-python Roberta_CNN.py
-python BART_CNN.py
-python FLAN_T5_CNN.py
-```
-
-For GPT-2 on CNN/DailyMail, training and evaluation are combined in a single notebook:
-
-• GPT-2_CNN.ipynb – runs preprocessing, training, final test evaluation, and saves 100 qualitative examples.
-
-You can open it with:
-jupyter notebook GPT-2_CNN.ipynb
-
-Gigaword:
-For Gigaword, most models are trained via standalone scripts:
-python BERT_GIGA.py
-python Roberta_Giga.py
-python BART_GIGA.py
-python FLAN_T5_GIGA.py
-
-For GPT-2 on Gigaword, training and evaluation are combined in the notebook:
-• GPT-2giga.ipynb (or GPT2-giga.ipynb depending on your filename) – runs preprocessing, training, validation, final test evaluation, and qualitative sample export.
-
-Launch with:
-jupyter notebook GPT-2giga.ipynb
-
----
-
-## Evaluation
-
-Evaluation is done either via dedicated notebooks or inside the training notebooks, depending on the model.
-
-For most models, evaluation notebooks compute:
-
-- **ROUGE-1 / ROUGE-2 / ROUGE-L**
-- **METEOR**
-- **BERTScore (P / R / F1)**
-
-Examples:
-
-```bash
-jupyter notebook BERT_Eval_CNN.ipynb
-jupyter notebook Bert_Eval_GIGA.ipynb
-jupyter notebook BART_Eval_CNN.ipynb
-jupyter notebook BART_Eval_GIGA.ipynb
-jupyter notebook Roberta_Eval_CNN.ipynb
-jupyter notebook Roberta_Eval_GIGA.ipynb
-jupyter notebook FLAN_T5_SMALL_CNN_EVAL.ipynb
-jupyter notebook FLAN_T5_SMALL_GIGA_Eval.ipynb
-```
-
-
-For GPT-2, there are no separate evaluation notebooks:
-• GPT-2_CNN.ipynb (CNN/DailyMail) and
-• GPT-2giga.ipynb (Gigaword)
-
-both perform training and final evaluation in the same notebook, including metric computation and qualitative summary export.
-
-## Results Summary
-
-CNN/DailyMail:
-
-
-| Model   | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | METEOR | BERTScore F1 |
-| ------- | ---------- | ---------- | ---------- | ------ | ------------ |
-| BERT    | 0.3645       | 0.1497       | 0.2290       | 0.3047   | 0.8643       |
-| RoBERTa | 0.3653       | 0.1487       | 0.2298       | 0.3022   | 0.8651       |
-| BART    | 0.3653       | 0.1502       | 0.2287       | 0.3085   | 0.8645       |
-| FLAN-T5 | 0.3059       | 0.1032       | 0.1876       | 0.2389   | 0.8518       |
-| GPT-2   | 0.3249       | 0.1158       | 0.1969       | 0.2476   | 0.8562       |
-
-Gigaword:
-
-
-| Model   | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | METEOR | BERTScore F1 |
-| ------- | ---------- | ---------- | ---------- | ------ | ------------ |
-| BERT    | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
-| RoBERTa | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
-| BART    | 0.2995     | 0.1020     | 0.2605     | 0.4159 | 0.8701       |
-| FLAN-T5 | 0.2995     | 0.1020     | 0.2605     | 0.4160 | 0.8701       |
-| GPT-2   | 0.2904     | 0.1029     | 0.2520     | 0.3926 | 0.8664       |
-
-## Full Research Report
-
-The full PDF report is available:
-
-comprehensive_extractive_summarization_transformers_report.pdf
-
-It includes:
-• Literature review
-• Model architecture overview
-• Training methodology
-• Quantitative results
-• Error analysis
-• Conclusions
-
-## License
-
-This repository is released under the MIT License.
-
-## Acknowledgements
-
-Special thanks to:
-• HuggingFace for transformers and datasets
-• NLTK for linguistic tools
-• ROUGE & BERTScore authors
-• CNN/DailyMail and Gigaword dataset creators
-
-
-
-
-
-
-
-
-
-
+Metrics in the inherited README and report are upstream-reported until independently reproduced. Do not represent them as results from this repository. See \`UPSTREAM.md\` for provenance and limitations.

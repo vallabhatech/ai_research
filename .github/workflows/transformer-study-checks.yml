@@ -1,22 +1,39 @@
-name: Transformer Study Checks
+name: Research Platform Checks
 
 on:
   push:
-    branches: [main, "integration/**"]
+    branches: ["integration/**"]
     paths:
       - "clone/**"
+      - "backend/research_api.py"
+      - "backend/research-requirements.txt"
+      - "app/analyze/**"
+      - "lib/research-api.ts"
+      - "components/Sidebar.tsx"
+      - "package.json"
+      - "package-lock.json"
+      - ".env.local.example"
+      - "Readme.md"
       - ".github/workflows/transformer-study-checks.yml"
+      - ".github/workflows/transformer-study-evaluation.yml"
   pull_request:
     paths:
       - "clone/**"
-      - ".github/workflows/transformer-study-checks.yml"
+      - "backend/research_api.py"
+      - "backend/research-requirements.txt"
+      - "app/analyze/**"
+      - "lib/research-api.ts"
+      - "components/Sidebar.tsx"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  validate:
+  python-checks:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -25,36 +42,55 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile Python scripts
+          cache: "pip"
+          cache-dependency-path: backend/research-requirements.txt
+      - name: Install lightweight API dependencies
+        run: python -m pip install -r backend/research-requirements.txt
+      - name: Compile Python modules
+        run: python -m compileall -q clone backend/research_api.py
+      - name: Validate Jupyter notebooks recursively
         run: |
           python - <<'PY'
-          from pathlib import Path
-          import py_compile
-          scripts = sorted(Path("clone").glob("*.py"))
-          if not scripts:
-              raise SystemExit("No Python training scripts found in clone/")
-          for script in scripts:
-              py_compile.compile(str(script), doraise=True)
-              print(f"OK: {script}")
-          PY
-      - name: Validate Jupyter notebooks
-        run: |
-          python - <<'PY'
-          from pathlib import Path
           import json
-          notebooks = sorted(Path("clone").glob("*.ipynb"))
+          from pathlib import Path
+          notebooks = sorted(Path("clone").rglob("*.ipynb"))
           if not notebooks:
-              raise SystemExit("No notebooks found in clone/")
+              raise SystemExit("No notebooks found under clone/")
           for notebook in notebooks:
-              with notebook.open(encoding="utf-8") as handle:
-                  data = json.load(handle)
+              data = json.loads(notebook.read_text(encoding="utf-8"))
               if data.get("nbformat") != 4:
                   raise SystemExit(f"Unsupported notebook format: {notebook}")
+              if not isinstance(data.get("cells"), list):
+                  raise SystemExit(f"Invalid notebook cells: {notebook}")
               print(f"OK: {notebook}")
           PY
-      - name: Check required project files
+      - name: Run deterministic unit tests
+        run: python -m unittest discover -s clone/tests -v
+      - name: Import optional research API
+        run: python -c "from backend.research_api import app; print(app.title)"
+      - name: Validate configuration JSON
+        run: python -m json.tool clone/configs/default.json > /dev/null
+      - name: Check required study documents
         run: |
           test -s clone/README.md
-          test -s clone/requirements.txt
+          test -s clone/UPSTREAM.md
           test -s clone/LICENSE
-          echo "Study files are present."
+          test -s clone/requirements.txt
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build Next.js frontend
+        env:
+          NEXT_PUBLIC_GRADIO_SPACE: vallabha1243/ai-research-backend
+          NEXT_PUBLIC_RESEARCH_API_URL: http://localhost:8000
+        run: npm run build

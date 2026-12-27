@@ -1,0 +1,7 @@
+# Lightweight dependencies for the optional backend/research_api.py service.
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+pypdf>=4.2
+rouge-score>=0.1.2
+nltk>=3.8
