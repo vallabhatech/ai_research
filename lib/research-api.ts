@@ -1,6 +1,42 @@
 import { logClientEvent } from "./client-logging";
 
 export type EvidenceItem = { text: string; page: number };
+export type VerificationStatus =
+  | "supported"
+  | "partially_supported"
+  | "contradicted"
+  | "insufficient_evidence";
+export type ClaimEvidence = {
+  evidence_id: string;
+  claim_id: string;
+  text: string;
+  page: number | null;
+  section: string | null;
+  relevance_score: number;
+};
+export type VerifiedClaim = {
+  claim_id: string;
+  text: string;
+  claim_type: string;
+  source_section: string | null;
+  source_page: number | null;
+  importance: "high" | "medium";
+  status: VerificationStatus;
+  explanation: string;
+  evidence_ids: string[];
+  confidence: number;
+  confidence_note: string;
+  evidence: ClaimEvidence[];
+};
+export type ClaimVerification = {
+  document_id: string;
+  total_claims: number;
+  claim_limit: number;
+  claim_limit_reached: boolean;
+  verification_summary: Record<VerificationStatus, number>;
+  claims: VerifiedClaim[];
+  method_note: string;
+};
 export type PaperAnalysis = {
   filename: string;
   title: string;
@@ -28,6 +64,7 @@ export type PaperAnalysis = {
     author_stated_gaps: { type: string; description: string; evidence: string; page: number; confidence: string }[];
     ai_suggested_opportunities: { description: string; evidence: string; page: number; why_it_matters: string; possible_direction: string; confidence: string }[];
   };
+  claim_verification: ClaimVerification;
 };
 
 const API_BASE = (process.env.NEXT_PUBLIC_RESEARCH_API_URL || "").replace(/\/$/, "");
@@ -73,6 +110,13 @@ export const researchApi = {
     const body = new FormData();
     body.append("file", file);
     return request<PaperAnalysis>("/api/papers/analyze", { method: "POST", body });
+  },
+  analyzeEvidence(file: File): Promise<ClaimVerification> {
+    if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Choose a PDF file.");
+    if (file.size > 20 * 1024 * 1024) throw new Error("Choose a PDF smaller than 20 MB.");
+    const body = new FormData();
+    body.append("file", file);
+    return request<ClaimVerification>("/api/evidence/analyze", { method: "POST", body });
   },
   ask(question: string, pages: PaperAnalysis["pages"]) {
     return request<{ answer: string; sources: { score: number; text: string; page: number }[]; grounded: boolean }>(

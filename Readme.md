@@ -12,10 +12,31 @@ The 15,000-paper archive and its search/indexing implementation live in the sepa
 - Optional lazy transformer extractive and abstractive summarization backends.
 - Long-document chunking and reduction for abstractive inference.
 - PDF text extraction, best-effort section detection, page-linked evidence, and structured summaries.
+- Claim-to-evidence review with source-linked passages and conservative, explicitly heuristic statuses.
 - Explicit author-stated limitations/future work separated from tentative AI-suggested opportunities.
 - Evidence-retrieval Q&A that returns supporting page passages and says when it cannot find support.
 - ROUGE and optional METEOR/BERTScore experiment reporting, with JSON/CSV output.
 - Reproducible training/evaluation entry points and isolated deterministic unit tests.
+
+## Claim-to-evidence review
+
+The document analysis page extracts up to 40 assertion-bearing sentences from a selectable-text PDF, ranks other passages in that same PDF, and shows each claim's source page, explanation, status, and evidence references. The standalone `POST /api/evidence/analyze` endpoint returns this claim-verification object directly; the existing `POST /api/papers/analyze` response includes it as `claim_verification`.
+
+Call the standalone route directly after starting the API:
+
+```powershell
+curl.exe -X POST -F "file=@paper.pdf" http://localhost:8000/api/evidence/analyze
+```
+
+Statuses are produced by conservative lexical rules, not a language model or a scientific truth check. Similarity scores are not probabilities. A missing passage is labeled insufficient evidence, never treated as proof that a claim is false. Inspect the cited text and original PDF before relying on any label. Scanned PDFs are not OCR'd.
+
+To label a prediction for evaluation, use the stable `document_id` from the API response and write one manually reviewed annotation per claim, following `clone/configs/claim-evaluation.schema.json`. The checked-in JSONL template is instructional only and is not ground truth. Evaluate predictions and annotations with:
+
+```powershell
+.\.venv\Scripts\python.exe clone\scripts\evaluate_claims.py --predictions predictions.json --annotations annotations.jsonl
+```
+
+The report includes claim extraction precision/recall/F1, per-status classification metrics, exact-passage Recall@K/MRR, and top-ranked page accuracy. Annotations must be independently reviewed; no benchmark labels or evaluation scores are included in this repository.
 
 ## Run the optional document API
 
