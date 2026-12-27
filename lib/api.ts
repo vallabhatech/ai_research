@@ -1,4 +1,5 @@
 import { Client, handle_file } from "@gradio/client";
+import { logClientEvent } from "./client-logging";
 
 const SPACE = process.env.NEXT_PUBLIC_GRADIO_SPACE || "vallabha1243/ai-research-backend";
 export type Keyword = { keyword: string; entity_type: string; confidence: number };
@@ -15,12 +16,22 @@ function connect() {
   return connection;
 }
 async function predict(endpoint: string, inputs: Record<string, unknown>): Promise<unknown[]> {
+  const started = performance.now();
   try {
     const client = await connect();
     const result = await client.predict(endpoint, inputs);
     if (!Array.isArray(result.data)) throw new Error("Unexpected response from the research Space.");
+    logClientEvent("info", "lib/api.ts", "rpc_completed", {
+      endpoint,
+      duration_ms: Math.round((performance.now() - started) * 100) / 100,
+      status: "success",
+    });
     return result.data;
   } catch (error) {
+    logClientEvent("error", "lib/api.ts", "rpc_failed", {
+      endpoint,
+      duration_ms: Math.round((performance.now() - started) * 100) / 100,
+    });
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(message || "The research Space is unavailable. Please retry after it wakes up.");
   }

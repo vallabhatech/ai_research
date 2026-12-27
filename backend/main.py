@@ -1,6 +1,8 @@
 import os
+import logging
 import shutil
 import tempfile
+import time
 
 import numpy as np
 import pandas as pd
@@ -16,6 +18,14 @@ from keybert import KeyBERT
 from bertopic import BERTopic
 from pypdf import PdfReader
 from groq import Groq
+
+if __package__:
+    from .logging_config import configure_logging
+else:
+    from logging_config import configure_logging
+
+configure_logging()
+logger = logging.getLogger(__name__)
 
 # --------------------------------------------------------------------------
 # App setup
@@ -35,6 +45,28 @@ app.add_middleware(
 )
 
 STATE = {}  # holds model/index/dataframe, populated on startup
+
+
+@app.middleware("http")
+async def log_request(request, call_next):
+    started = time.perf_counter()
+    context = {"method": request.method, "path": request.url.path}
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("Unhandled request failure", extra={"event": "request_failed", "context": context})
+        raise
+
+    context["status_code"] = response.status_code
+    context["duration_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    if response.status_code >= 500:
+        logger.error("Request completed", extra={"event": "request_completed", "context": context})
+    elif response.status_code >= 400:
+        logger.warning("Request completed", extra={"event": "request_completed", "context": context})
+    else:
+        logger.info("Request completed", extra={"event": "request_completed", "context": context})
+    return response
+
 
 @app.get("/")
 def root():
@@ -66,8 +98,7 @@ class AskRequest(BaseModel):
 DATA_DIR = os.environ.get("DATA_DIR", "data")
 
 
-@app.on_event("startup")
-def load_pipeline():
+def _load_pipeline():
     """
     Loads everything from the precomputed 'data/' folder (see precompute.py)
     instead of downloading the dataset / building embeddings / fitting BERTopic
@@ -80,17 +111,17 @@ def load_pipeline():
 
     have_precomputed = all(os.path.exists(p) for p in [parquet_path, emb_path, index_path, topic_path])
 
-    print("Loading sentence transformer...")
+    logger.info("Loading sentence transformer", extra={"event": "model_loading"})
     model = SentenceTransformer("all-MiniLM-L6-v2")
 
     if have_precomputed:
-        print("Loading precomputed artifacts from data/ ...")
+        logger.info("Loading precomputed artifacts", extra={"event": "artifacts_loading"})
         df = pd.read_parquet(parquet_path)
         embeddings = np.load(emb_path)
         index = faiss.read_index(index_path)
         topic_model = BERTopic.load(topic_path)
     else:
-        print("No precomputed data found - building from scratch (slow, only happens once).")
+        logger.warning("Precomputed artifacts not found; building from dataset", extra={"event": "artifacts_missing"})
         dataset = load_dataset("CShorten/ML-ArXiv-Papers", split="train")
         df = pd.DataFrame(dataset)[["title", "abstract"]].head(15000)
         df["paper_text"] = (df["title"] + " " + df["abstract"]).str.replace("\n", "", regex=False).str.strip()
@@ -108,16 +139,16 @@ def load_pipeline():
             lambda t: topic_model.get_topic_info().set_index("Topic")["Name"].get(t, "Outlier")
         )
 
-    print("Loading summarizer...")
+    logger.info("Loading summarizer", extra={"event": "model_loading"})
     summarizer = pipeline("summarization", model="facebook/bart-large-cnn")
 
-    print("Loading KeyBERT...")
+    logger.info("Loading KeyBERT", extra={"event": "model_loading"})
     kw_model = KeyBERT(model=model)
 
-    print("Loading zero-shot classifier...")
+    logger.info("Loading zero-shot classifier", extra={"event": "model_loading"})
     zero_shot = pipeline("zero-shot-classification", model="facebook/bart-large-mnli")
 
-    print("Loading Groq client...")
+    logger.info("Initializing Groq client", extra={"event": "external_client_initializing"})
     groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 
     STATE.update(dict(
@@ -125,7 +156,32 @@ def load_pipeline():
         summarizer=summarizer, kw_model=kw_model, zero_shot=zero_shot,
         groq_client=groq_client, topic_model=topic_model,
     ))
-    print("Pipeline ready.")
+    logger.info(
+        "Search pipeline ready",
+        extra={"event": "pipeline_ready", "context": {"papers_indexed": len(df), "precomputed": have_precomputed}},
+    )
+
+
+@app.on_event("startup")
+def load_pipeline():
+    logger.info(
+        "Search API startup",
+        extra={"event": "application_starting", "context": {
+            "data_dir": DATA_DIR,
+            "allowed_origin_count": len(ALLOWED_ORIGINS),
+            "groq_api_key_configured": bool(os.environ.get("GROQ_API_KEY")),
+        }},
+    )
+    try:
+        _load_pipeline()
+    except Exception:
+        logger.exception("Search pipeline startup failed", extra={"event": "startup_failed"})
+        raise
+
+
+@app.on_event("shutdown")
+def shutdown_pipeline():
+    logger.info("Search API stopped", extra={"event": "application_stopped"})
 
 
 CANDIDATE_LABELS = [
@@ -228,6 +284,7 @@ def ask(req: AskRequest):
             max_tokens=800,
         )
     except Exception as e:
+        logger.exception("Groq completion request failed", extra={"event": "external_service_failed"})
         raise HTTPException(status_code=502, detail=f"Groq API error: {e}")
 
     return {
