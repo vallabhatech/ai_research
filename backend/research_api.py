@@ -27,6 +27,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from clone.src.evaluation import build_experiment_record  # noqa: E402
 from clone.src.claim_verification import analyze_claims  # noqa: E402
+from backend.reproducibility_engine import analyze_reproducibility  # noqa: E402
 from clone.src.pdf_analysis import analyze_paper, extract_pdf_bytes, identify_research_gaps  # noqa: E402
 from clone.src.qa import answer_from_document  # noqa: E402
 from clone.src.summarization import SummaryConfig, available_models, generate_summary  # noqa: E402
@@ -123,6 +124,8 @@ async def _load_pdf_upload(file: UploadFile) -> tuple[dict, str]:
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded PDF is empty.")
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"PDF exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.")
     try:
@@ -159,6 +162,13 @@ async def analyze_pdf(file: UploadFile = File(...)):
 async def analyze_claim_evidence(file: UploadFile = File(...)):
     document, _ = await _load_pdf_upload(file)
     return analyze_claims(document["pages"])
+
+
+@app.post("/api/reproducibility/analyze")
+async def analyze_reproducibility_endpoint(file: UploadFile = File(...)):
+    document, filename = await _load_pdf_upload(file)
+    document["filename"] = filename
+    return analyze_reproducibility(document)
 
 
 @app.post("/api/papers/summarize")
