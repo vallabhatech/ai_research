@@ -93,4 +93,7 @@ See [\`clone/README.md\`](clone/README.md) and [\`clone/UPSTREAM.md\`](clone/UPS
 For the Part 2 methodology completeness audit, API contract, scoring formula, and limitations,
 see [\`REPRODUCIBILITY.md\`](REPRODUCIBILITY.md).
 
+For Part 3 contribution, limitation, and grounded research-gap extraction, see
+[\`RESEARCH_GAPS.md\`](RESEARCH_GAPS.md).
+
 For the verified architecture, API contracts, runtime configuration, file inventory, and operations runbook, see [\`ARCHITECTURE.md\`](ARCHITECTURE.md).
