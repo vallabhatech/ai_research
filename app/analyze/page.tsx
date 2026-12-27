@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DimensionStatus, GapSourceType, PaperAnalysis, ReproducibilityReport, ResearchGapReport, researchApi, VerificationStatus } from "@/lib/research-api";
+import { ComparisonReport, DimensionStatus, GapSourceType, MetadataExtraction, PaperAnalysis, ReproducibilityReport, ResearchGapReport, researchApi, VerificationStatus } from "@/lib/research-api";
 
 type ClaimFilter = "all" | VerificationStatus;
 
@@ -29,11 +29,16 @@ export default function AnalyzePage() {
   const [loading, setLoading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"summary" | "evidence" | "reproducibility" | "gaps">("summary");
+  const [activeTab, setActiveTab] = useState<"summary" | "evidence" | "reproducibility" | "gaps" | "metadata" | "compare">("summary");
   const [reproducibility, setReproducibility] = useState<ReproducibilityReport | null>(null);
   const [gapReport, setGapReport] = useState<ResearchGapReport | null>(null);
+  const [metadata, setMetadata] = useState<MetadataExtraction | null>(null);
+  const [comparisonFiles, setComparisonFiles] = useState<File[]>([]);
+  const [comparison, setComparison] = useState<ComparisonReport | null>(null);
   const [reproLoading, setReproLoading] = useState(false);
   const [gapLoading, setGapLoading] = useState(false);
+  const [metadataLoading, setMetadataLoading] = useState(false);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
   const [dimensionFilter, setDimensionFilter] = useState<"all" | DimensionStatus>("all");
   const [gapFilter, setGapFilter] = useState<"all" | "high" | GapSourceType>("all");
   const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({});
@@ -91,6 +96,49 @@ export default function AnalyzePage() {
     }
   }
 
+  async function extractMetadata() {
+    if (!file) return;
+    setMetadataLoading(true);
+    setError(null);
+    try {
+      setMetadata(await researchApi.extractMetadata(file));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Metadata extraction failed.");
+    } finally {
+      setMetadataLoading(false);
+    }
+  }
+
+  function selectComparisonFiles(selected: File[]) {
+    setError(null);
+    if (selected.some(candidate => !candidate.name.toLowerCase().endsWith(".pdf"))) {
+      setError("Choose PDF files only.");
+      return;
+    }
+    if (selected.some(candidate => candidate.size > 20 * 1024 * 1024)) {
+      setError("Choose PDFs smaller than 20 MB each.");
+      return;
+    }
+    if (selected.length > 4) {
+      setError("Choose no more than 4 PDFs to compare.");
+      return;
+    }
+    setComparisonFiles(selected);
+    setComparison(null);
+  }
+
+  async function comparePapers() {
+    setComparisonLoading(true);
+    setError(null);
+    try {
+      setComparison(await researchApi.comparePapers(comparisonFiles));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Paper comparison failed.");
+    } finally {
+      setComparisonLoading(false);
+    }
+  }
+
   const claims = analysis?.claim_verification.claims ?? [];
   const visibleClaims = claims.filter(claim => claimFilter === "all" || claim.status === claimFilter);
   const visibleGaps = gapReport?.research_gaps.filter(gap =>
@@ -108,18 +156,16 @@ export default function AnalyzePage() {
       <section className="index-card p-5 mb-6">
         <label className="block access-no mb-2" htmlFor="paper-pdf">PDF FILE · MAX 20 MB</label>
         <input id="paper-pdf" type="file" accept="application/pdf" onChange={event => {
-          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setReproducibility(null); setGapReport(null); setError(null);
+          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setReproducibility(null); setGapReport(null); setMetadata(null); setError(null); setActiveTab("summary");
         }} className="block w-full text-sm text-ink-muted" />
         <button onClick={analyze} disabled={!file || loading} className="mt-4 bg-ink text-bone px-5 py-3 text-sm rounded-sm disabled:opacity-40">
           {loading ? "Analyzing…" : "Analyze PDF"}
         </button>
       </section>
 
-      {error && <div role="alert" className="border border-stamp/40 bg-stamp/5 text-stamp text-sm px-4 py-3 rounded-sm mb-6">{error}</div>}
-
-      {analysis && <>
-        <nav className="flex gap-2 mb-5" aria-label="Analysis sections">
-          {(["summary", "evidence", "reproducibility", "gaps"] as const).map(tab => (
+      {file && (
+        <nav className="flex flex-wrap gap-2 mb-5" aria-label="Analysis sections">
+          {(["summary", "evidence", "reproducibility", "gaps", "metadata", "compare"] as const).map(tab => (
             <button
               key={tab}
               type="button"
@@ -127,11 +173,15 @@ export default function AnalyzePage() {
               onClick={() => setActiveTab(tab)}
               className={`border px-3 py-2 text-sm ${activeTab === tab ? "bg-ink text-bone" : "hairline text-ink"}`}
             >
-              {tab === "summary" ? "Summary" : tab === "evidence" ? "Evidence Analysis" : tab === "reproducibility" ? "Reproducibility" : "Research Gaps"}
+              {tab === "summary" ? "Summary" : tab === "evidence" ? "Evidence Analysis" : tab === "reproducibility" ? "Reproducibility" : tab === "gaps" ? "Research Gaps" : tab === "metadata" ? "Keywords & Citations" : "Compare Papers"}
             </button>
           ))}
         </nav>
+      )}
 
+      {error && <div role="alert" className="border border-stamp/40 bg-stamp/5 text-stamp text-sm px-4 py-3 rounded-sm mb-6">{error}</div>}
+
+      {analysis && <>
         {activeTab === "reproducibility" && (
           <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="reproducibility-heading">
             <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
@@ -349,7 +399,7 @@ export default function AnalyzePage() {
           </section>
         )}
 
-        {activeTab !== "reproducibility" && activeTab !== "gaps" && <>
+        {(activeTab === "summary" || activeTab === "evidence") && <>
         <section className="index-card p-5 sm:p-7 mb-5">
           <p className="access-no mb-2">PAPER OVERVIEW · {analysis.page_count} PAGES</p>
           <h2 className="font-serif text-xl text-ink mb-2">{analysis.title}</h2>
@@ -514,6 +564,144 @@ export default function AnalyzePage() {
         </section>
         </>}
       </>}
+
+      {file && activeTab === "metadata" && (
+        <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="metadata-heading">
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
+            <div>
+              <p className="access-no mb-2">KEYWORD & CITATION EXTRACTION</p>
+              <h2 id="metadata-heading" className="font-serif text-xl text-ink">Keywords and references</h2>
+            </div>
+            <button type="button" onClick={extractMetadata} disabled={metadataLoading} className="bg-ink text-bone px-4 py-2 text-sm rounded-sm disabled:opacity-40">
+              {metadataLoading ? "Extracting…" : metadata ? "Run again" : "Extract metadata"}
+            </button>
+          </div>
+          {!metadata ? (
+            <p className="text-sm text-ink-muted" role="status">{metadataLoading ? "Extracting keywords and citation markers…" : "Extract ranked keywords, in-text citation markers, and observed references from this PDF."}</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                <div className="border hairline p-3"><p className="access-no">PAGES</p><p className="text-lg text-ink">{metadata.page_count}</p></div>
+                <div className="border hairline p-3"><p className="access-no">WORDS</p><p className="text-lg text-ink">{metadata.word_count}</p></div>
+                <div className="border hairline p-3"><p className="access-no">IN-TEXT CITATIONS</p><p className="text-lg text-ink">{metadata.citations.in_text_count}</p></div>
+                <div className="border hairline p-3"><p className="access-no">PARSED REFERENCES</p><p className="text-lg text-ink">{metadata.citations.parsed_reference_count}</p></div>
+              </div>
+              <section className="mb-6" aria-labelledby="keywords-heading">
+                <h3 id="keywords-heading" className="access-no mb-3">RANKED KEYWORDS</h3>
+                {metadata.keywords.length === 0 ? <p className="text-sm text-ink-muted">No keywords were extracted from the available PDF text.</p> :
+                  <ul className="flex flex-wrap gap-2">{metadata.keywords.map((item, index) => (
+                    <li key={`${item.term}-${index}`} className="border hairline px-2 py-1 text-xs text-ink">
+                      {item.term} · {item.source === "author_listed" ? "author listed" : "extracted"}{item.first_page !== null ? ` · p. ${item.first_page}` : ""}
+                    </li>
+                  ))}</ul>}
+              </section>
+              <section className="mb-6" aria-labelledby="citation-markers-heading">
+                <h3 id="citation-markers-heading" className="access-no mb-3">MOST FREQUENT NUMERIC MARKERS</h3>
+                {metadata.citations.top_cited_markers.length === 0 ? <p className="text-sm text-ink-muted">No numeric citation markers were detected.</p> :
+                  <ul className="flex flex-wrap gap-2">{metadata.citations.top_cited_markers.map(item => (
+                    <li key={item.marker} className="border hairline px-2 py-1 text-xs text-ink">{item.marker} · {item.count}</li>
+                  ))}</ul>}
+              </section>
+              <section aria-labelledby="references-heading">
+                <h3 id="references-heading" className="access-no mb-3">OBSERVED REFERENCES</h3>
+                {metadata.references.length === 0 ? <p className="text-sm text-ink-muted">No parseable reference entries were observed.</p> :
+                  <ol className="list-decimal pl-5 space-y-2">{metadata.references.map((reference, index) => (
+                    <li key={`${reference.ref_id}-${index}`} className="text-sm text-ink">
+                      {reference.raw_text}
+                      <span className="block text-xs text-ink-muted">{reference.ref_id}{reference.year !== null ? ` · ${reference.year}` : ""}{reference.page !== null ? ` · p. ${reference.page}` : ""}</span>
+                    </li>
+                  ))}</ol>}
+              </section>
+            </>
+          )}
+        </section>
+      )}
+
+      {file && activeTab === "compare" && (
+        <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="compare-heading">
+          <div className="mb-5">
+            <p className="access-no mb-2">MULTI-DOCUMENT INTELLIGENCE</p>
+            <h2 id="compare-heading" className="font-serif text-xl text-ink">Compare 2–4 research papers</h2>
+            <p className="text-sm text-ink-muted mt-2">Choose two to four selectable-text PDFs, up to 20 MB each. All scores and overlaps are heuristic.</p>
+          </div>
+          <label
+            htmlFor="compare-pdfs"
+            onDragOver={event => event.preventDefault()}
+            onDrop={event => {
+              event.preventDefault();
+              selectComparisonFiles(Array.from(event.dataTransfer.files));
+            }}
+            className="block border border-dashed hairline p-4"
+          >
+            <span className="block access-no mb-2">PDF FILES</span>
+            <span className="text-sm text-ink-muted">Choose files or drop 2–4 PDFs here.</span>
+          </label>
+          <input id="compare-pdfs" type="file" accept="application/pdf,.pdf" multiple onChange={event => selectComparisonFiles(Array.from(event.target.files ?? []))} className="block w-full text-sm text-ink-muted" />
+          {comparisonFiles.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {comparisonFiles.map((candidate, index) => (
+                <li key={`${candidate.name}-${index}`} className="flex items-center justify-between gap-3 border hairline px-3 py-2 text-sm text-ink">
+                  <span className="break-all">{candidate.name} <span className="text-xs text-ink-muted">({(candidate.size / (1024 * 1024)).toFixed(1)} MB)</span></span>
+                  <button type="button" onClick={() => selectComparisonFiles(comparisonFiles.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove ${candidate.name}`} className="underline text-archive">Remove</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={comparePapers} disabled={comparisonFiles.length < 2 || comparisonLoading} className="mt-4 bg-ink text-bone px-4 py-2 text-sm rounded-sm disabled:opacity-40">
+            {comparisonLoading ? "Comparing…" : comparison ? "Compare again" : "Compare papers"}
+          </button>
+          {comparison && (
+            <div className="mt-6 border-t hairline pt-5">
+              <p className="text-sm text-ink-muted mb-5">{comparison.comparison_note}</p>
+              <section className="mb-6" aria-labelledby="comparison-documents-heading">
+                <h3 id="comparison-documents-heading" className="access-no mb-3">DOCUMENT COMPARISON</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {comparison.documents.map(document => (
+                    <article key={document.document_id} className="border hairline p-4">
+                      <h4 className="text-sm font-medium text-ink break-words">{document.title || document.filename}</h4>
+                      {document.title && <p className="text-xs text-ink-muted break-all">{document.filename}</p>}
+                      <p className="text-xs text-ink-muted mt-2">{document.page_count} pages · {document.word_count} words · {document.citations.in_text_count} citation markers · {document.citations.parsed_reference_count} parsed references</p>
+                      <p className="text-xs text-ink mt-2">Heuristic reproducibility: {document.reproducibility.score}/100 ({document.reproducibility.readiness_band.replace(/_/g, " ")})</p>
+                      <p className="text-xs text-ink-muted mt-2">Contributions {document.gaps_summary.contributions} · limitations {document.gaps_summary.limitations} · candidate gaps {document.gaps_summary.research_gaps}</p>
+                      <p className="access-no mt-3 mb-1">KEYWORDS</p>
+                      <p className="text-xs text-ink-muted">{document.keywords.slice(0, 8).map(item => item.term).join(", ") || "None detected"}</p>
+                    </article>
+                  ))}
+                </div>
+              </section>
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6" aria-label="Shared findings">
+                {([
+                  ["shared_keywords", "Shared keywords"], ["shared_datasets", "Shared datasets"],
+                  ["shared_metrics", "Shared metrics"], ["shared_frameworks", "Shared frameworks"],
+                ] as const).map(([key, label]) => (
+                  <div key={key} className="border hairline p-4">
+                    <h3 className="access-no mb-2">{label}</h3>
+                    <p className="text-sm text-ink-muted">{comparison.overlaps[key].join(", ") || "None detected across these papers."}</p>
+                  </div>
+                ))}
+              </section>
+              <section className="mb-6" aria-labelledby="unique-keywords-heading">
+                <h3 id="unique-keywords-heading" className="access-no mb-3">KEYWORDS UNIQUE TO EACH PAPER</h3>
+                <div className="space-y-2">{Object.entries(comparison.overlaps.unique_keywords_per_doc).map(([label, terms]) => (
+                  <p key={label} className="text-sm text-ink"><span className="font-medium">{label}:</span> <span className="text-ink-muted">{terms.join(", ") || "No unique keywords detected."}</span></p>
+                ))}</div>
+              </section>
+              <section className="mb-6" aria-labelledby="similarity-heading">
+                <h3 id="similarity-heading" className="access-no mb-3">PAIRWISE LEXICAL SIMILARITY</h3>
+                {comparison.pairwise_similarity.length === 0 ? <p className="text-sm text-ink-muted">No document pairs to show.</p> :
+                  <ul className="space-y-2">{comparison.pairwise_similarity.map(pair => (
+                    <li key={`${pair.doc_a}-${pair.doc_b}`} className="text-sm text-ink">{pair.doc_a} ↔ {pair.doc_b}: {(pair.lexical_similarity * 100).toFixed(1)}%</li>
+                  ))}</ul>}
+              </section>
+              <section aria-labelledby="highlights-heading">
+                <h3 id="highlights-heading" className="access-no mb-3">COMPARISON HIGHLIGHTS</h3>
+                {comparison.comparison_highlights.length === 0 ? <p className="text-sm text-ink-muted">No concise heuristic highlights were identified.</p> :
+                  <ul className="list-disc pl-5 space-y-2">{comparison.comparison_highlights.map((highlight, index) => <li key={index} className="text-sm text-ink">{highlight}</li>)}</ul>}
+              </section>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
