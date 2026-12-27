@@ -96,4 +96,7 @@ see [\`REPRODUCIBILITY.md\`](REPRODUCIBILITY.md).
 For Part 3 contribution, limitation, and grounded research-gap extraction, see
 [\`RESEARCH_GAPS.md\`](RESEARCH_GAPS.md).
 
+For Part 4 keyword and citation extraction, multi-paper comparison, API contracts,
+and interpretation limits, see [\`MULTI_DOC_COMPARISON.md\`](MULTI_DOC_COMPARISON.md).
+
 For the verified architecture, API contracts, runtime configuration, file inventory, and operations runbook, see [\`ARCHITECTURE.md\`](ARCHITECTURE.md).
