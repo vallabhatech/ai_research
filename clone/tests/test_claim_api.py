@@ -113,7 +113,7 @@ class ClaimApiTests(unittest.TestCase):
         missing_file = self.client.post("/api/evidence/analyze")
 
         self.assertEqual(invalid_name.status_code, 400)
-        self.assertEqual(empty_pdf.status_code, 422)
+        self.assertEqual(empty_pdf.status_code, 400)
         self.assertEqual(malformed_pdf.status_code, 422)
         self.assertEqual(missing_file.status_code, 422)
 
