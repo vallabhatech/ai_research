@@ -1,0 +1,1 @@
+{"document_id":"REPLACE_WITH_API_DOCUMENT_ID","claim_text":"REPLACE_WITH_A_CLAIM_REVIEWED_IN_THE_SOURCE_PDF","expected_status":"insufficient_evidence","expected_supporting_page":null,"expected_evidence_passage":"","annotation_notes":"Template only. Replace every value after human review; this row is not ground truth and must not be scored as an evaluation example."}
