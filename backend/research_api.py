@@ -26,6 +26,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from clone.src.evaluation import build_experiment_record  # noqa: E402
+from clone.src.claim_verification import analyze_claims  # noqa: E402
 from clone.src.pdf_analysis import analyze_paper, extract_pdf_bytes, identify_research_gaps  # noqa: E402
 from clone.src.qa import answer_from_document  # noqa: E402
 from clone.src.summarization import SummaryConfig, available_models, generate_summary  # noqa: E402
@@ -118,8 +119,7 @@ def models():
     return {"models": available_models()}
 
 
-@app.post("/api/papers/analyze")
-async def analyze_pdf(file: UploadFile = File(...)):
+async def _load_pdf_upload(file: UploadFile) -> tuple[dict, str]:
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -129,9 +129,23 @@ async def analyze_pdf(file: UploadFile = File(...)):
         document = extract_pdf_bytes(content)
         if document["page_count"] > MAX_PDF_PAGES:
             raise ValueError(f"PDF has {document['page_count']} pages; the configured limit is {MAX_PDF_PAGES}.")
+        return document, Path(file.filename).name
+    except ValueError as exc:
+        logger.exception("PDF upload rejected", extra={"event": "pdf_upload_rejected"})
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        logger.exception("PDF processing unavailable", extra={"event": "pdf_processing_unavailable"})
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/papers/analyze")
+async def analyze_pdf(file: UploadFile = File(...)):
+    document, filename = await _load_pdf_upload(file)
+    try:
         analysis = analyze_paper(document)
-        analysis["filename"] = Path(file.filename).name
+        analysis["filename"] = filename
         analysis["research_gaps"] = identify_research_gaps(analysis)
+        analysis["claim_verification"] = analyze_claims(document["pages"])
         return analysis
     except ValueError as exc:
         logger.exception("PDF analysis rejected", extra={"event": "pdf_analysis_rejected"})
@@ -139,6 +153,12 @@ async def analyze_pdf(file: UploadFile = File(...)):
     except RuntimeError as exc:
         logger.exception("PDF analysis unavailable", extra={"event": "pdf_analysis_unavailable"})
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/evidence/analyze")
+async def analyze_claim_evidence(file: UploadFile = File(...)):
+    document, _ = await _load_pdf_upload(file)
+    return analyze_claims(document["pages"])
 
 
 @app.post("/api/papers/summarize")

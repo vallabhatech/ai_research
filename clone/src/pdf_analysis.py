@@ -65,9 +65,14 @@ def extract_pdf_bytes(content: bytes) -> dict[str, Any]:
     full_text = clean_text("\n\n".join(p["text"] for p in pages))
     if not full_text:
         raise ValueError("No selectable text was found. The PDF may be scanned; OCR is not enabled.")
-    metadata = reader.metadata or {}
-    title = _infer_title(str(metadata.title or ""), full_text)
-    authors = clean_text(str(metadata.author or ""))
+    metadata = reader.metadata
+    metadata_title = getattr(metadata, "title", None)
+    metadata_author = getattr(metadata, "author", None)
+    if isinstance(metadata, dict):
+        metadata_title = metadata_title or metadata.get("/Title")
+        metadata_author = metadata_author or metadata.get("/Author")
+    title = _infer_title(str(metadata_title or ""), full_text)
+    authors = clean_text(str(metadata_author or ""))
     return {"title": title, "authors": authors, "page_count": len(reader.pages),
             "pages": pages, "extracted_text": full_text}
 

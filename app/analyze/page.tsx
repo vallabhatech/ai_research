@@ -1,16 +1,44 @@
 "use client";
 
-import { useState } from "react";
-import { PaperAnalysis, researchApi } from "@/lib/research-api";
+import { useEffect, useState } from "react";
+import { PaperAnalysis, researchApi, VerificationStatus } from "@/lib/research-api";
+
+type ClaimFilter = "all" | VerificationStatus;
+
+const STATUS_STYLES: Record<VerificationStatus, string> = {
+  supported: "border-emerald-700/30 bg-emerald-50 text-emerald-800",
+  partially_supported: "border-amber-700/30 bg-amber-50 text-amber-800",
+  contradicted: "border-rose-700/30 bg-rose-50 text-rose-800",
+  insufficient_evidence: "border-slate-500/30 bg-slate-50 text-slate-700",
+};
+
+const STATUS_LABELS: Record<VerificationStatus, string> = {
+  supported: "Supported (heuristic)",
+  partially_supported: "Partially supported",
+  contradicted: "Contradicted (heuristic)",
+  insufficient_evidence: "Insufficient evidence",
+};
 
 export default function AnalyzePage() {
   const [file, setFile] = useState<File | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<PaperAnalysis | null>(null);
+  const [claimFilter, setClaimFilter] = useState<ClaimFilter>("all");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<{ answer: string; sources: { text: string; page: number }[]; grounded: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!file) {
+      setPdfUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPdfUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   async function analyze() {
     if (!file) return;
@@ -27,6 +55,9 @@ export default function AnalyzePage() {
     catch (e) { setError(e instanceof Error ? e.message : "Question answering failed."); }
     finally { setAsking(false); }
   }
+
+  const claims = analysis?.claim_verification.claims ?? [];
+  const visibleClaims = claims.filter(claim => claimFilter === "all" || claim.status === claimFilter);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
@@ -96,6 +127,106 @@ export default function AnalyzePage() {
               <p className="text-sm text-ink">{item.description}</p><p className="text-xs text-ink-muted mt-1">Evidence: “{item.evidence}” · p. {item.page}</p><p className="text-xs text-archive mt-1">{item.confidence}</p>
             </div>) : <p className="text-sm text-ink-muted">No evidence anchors were found for a follow-up hypothesis; this does not prove that no research gaps exist.</p>}
           </div>
+        </section>
+
+        <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="claim-verification-heading">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
+            <div>
+              <p className="access-no mb-2">CLAIM-TO-EVIDENCE REVIEW</p>
+              <h2 id="claim-verification-heading" className="font-serif text-xl text-ink">
+                Evidence traceability
+              </h2>
+            </div>
+            <label className="text-sm text-ink-muted">
+              <span className="mr-2">Filter claims</span>
+              <select
+                value={claimFilter}
+                onChange={event => setClaimFilter(event.target.value as ClaimFilter)}
+                className="border hairline bg-surface px-2 py-1.5 text-ink"
+              >
+                <option value="all">All claims</option>
+                <option value="supported">Supported</option>
+                <option value="partially_supported">Partially supported</option>
+                <option value="contradicted">Contradicted</option>
+                <option value="insufficient_evidence">Insufficient evidence</option>
+              </select>
+            </label>
+          </div>
+
+          <p className="text-sm text-ink-muted mb-5">
+            {analysis.claim_verification.method_note} These rule-based labels are not scientific proof or peer review.
+          </p>
+          {analysis.claim_verification.claim_limit_reached && (
+            <p className="text-sm text-amber-800 mb-5" role="status">
+              The {analysis.claim_verification.claim_limit}-claim extraction limit was reached; additional claims may not be shown.
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-6" aria-label="Claim verification summary">
+            <div className="border hairline p-3"><p className="access-no">TOTAL</p><p className="text-lg text-ink">{analysis.claim_verification.total_claims}</p></div>
+            <div className="border hairline p-3"><p className="access-no">SUPPORTED</p><p className="text-lg text-ink">{analysis.claim_verification.verification_summary.supported}</p></div>
+            <div className="border hairline p-3"><p className="access-no">PARTIAL</p><p className="text-lg text-ink">{analysis.claim_verification.verification_summary.partially_supported}</p></div>
+            <div className="border hairline p-3"><p className="access-no">CONTRADICTED</p><p className="text-lg text-ink">{analysis.claim_verification.verification_summary.contradicted}</p></div>
+            <div className="border hairline p-3"><p className="access-no">INSUFFICIENT</p><p className="text-lg text-ink">{analysis.claim_verification.verification_summary.insufficient_evidence}</p></div>
+          </div>
+
+          {claims.length === 0 ? (
+            <p className="text-sm text-ink-muted" role="status">
+              No assertion-bearing claims were extracted from the available text. This does not mean the paper contains no claims.
+            </p>
+          ) : visibleClaims.length === 0 ? (
+            <p className="text-sm text-ink-muted" role="status">No claims match this filter.</p>
+          ) : (
+            <div className="space-y-3" aria-live="polite">
+              {visibleClaims.map(claim => (
+                <article key={claim.claim_id} className="border hairline p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    <span className={`inline-flex border px-2 py-1 text-xs font-medium ${STATUS_STYLES[claim.status]}`}>
+                      {STATUS_LABELS[claim.status]}
+                    </span>
+                    <span className="access-no">{claim.claim_type.replace(/_/g, " ")}</span>
+                    <span className="access-no">{claim.importance} importance</span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-ink">{claim.text}</p>
+                  <p className="text-sm leading-relaxed text-ink-muted mt-3">{claim.explanation}</p>
+                  <p className="text-xs text-ink-muted mt-2">
+                    Claim source: {claim.source_section ?? "Section unavailable"} ·{" "}
+                    {claim.source_page === null ? "Page unavailable" : pdfUrl ? (
+                      <a className="underline underline-offset-2 text-archive" href={`${pdfUrl}#page=${claim.source_page}`} target="_blank" rel="noreferrer">
+                        page {claim.source_page}
+                      </a>
+                    ) : `page ${claim.source_page}`}
+                    {" "}· Evidence-ranking score: {claim.confidence.toFixed(2)} (not a probability)
+                  </p>
+                  <details className="mt-4">
+                    <summary className="cursor-pointer text-sm font-medium text-archive">
+                      Evidence passages ({claim.evidence.length})
+                    </summary>
+                    {claim.evidence.length === 0 ? (
+                      <p className="text-sm text-ink-muted mt-3">No sufficiently relevant passage was found. Missing evidence is not proof of falsity.</p>
+                    ) : (
+                      <ol className="mt-3 space-y-3">
+                        {claim.evidence.map(item => (
+                          <li key={item.evidence_id} className="border-l-2 border-archive/40 pl-3">
+                            <p className="text-sm leading-relaxed text-ink">{item.text}</p>
+                            <p className="text-xs text-ink-muted mt-1">
+                              {item.section ?? "Section unavailable"} ·{" "}
+                              {item.page === null ? "Page unavailable" : pdfUrl ? (
+                                <a className="underline underline-offset-2 text-archive" href={`${pdfUrl}#page=${item.page}`} target="_blank" rel="noreferrer">
+                                  open PDF at page {item.page}
+                                </a>
+                              ) : `page ${item.page}`}
+                              {" "}· lexical relevance {item.relevance_score.toFixed(2)}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </details>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="index-card p-5 sm:p-7 mb-5">
