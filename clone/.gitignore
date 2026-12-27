@@ -21,11 +21,6 @@ env/
 *.ckpt
 
 # Preprocessed or intermediate data
-*.csv
-*.npy
-*.npz
-*.pkl
-*.pickle
 data/
 datasets/
 processed/
@@ -38,10 +33,11 @@ hf_cache/
 **/cache/
 **/hf_cache/
 
-# Training logs
+# Training logs and generated experiment results
 *.log
 *.out
 *.err
+results/
 
 # System files
 .DS_Store

@@ -9,6 +9,7 @@ const NAV = [
   { href: "/ask", label: "Ask", desc: "Question the archive" },
   { href: "/topics", label: "Topics", desc: "Browse by cluster" },
   { href: "/upload", label: "Upload", desc: "Match your own PDF" },
+  { href: "/analyze", label: "Analyze", desc: "Inspect a research paper" },
 ];
 
 function Wordmark() {
@@ -28,12 +29,10 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
-  // Close the mobile drawer any time the route changes.
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
-  // Prevent background scroll while the mobile drawer is open.
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
     return () => {
@@ -65,7 +64,6 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Mobile top bar (sits in normal document flow, stacked above <main>) */}
       <div className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-4 bg-ink text-bone px-4 py-3 border-b border-black/20">
         <h1 className="font-serif text-lg leading-tight truncate">Research Assistant</h1>
         <button
@@ -81,7 +79,6 @@ export default function Sidebar() {
         </button>
       </div>
 
-      {/* Mobile drawer backdrop */}
       <div
         className={`md:hidden fixed inset-0 z-40 bg-black/40 transition-opacity duration-200 ${
           open ? "opacity-100" : "opacity-0 pointer-events-none"
@@ -90,7 +87,6 @@ export default function Sidebar() {
         aria-hidden="true"
       />
 
-      {/* Mobile drawer */}
       <aside
         className={`md:hidden fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[85vw] bg-ink text-bone flex flex-col border-r border-black/20 transform transition-transform duration-200 ease-out ${
           open ? "translate-x-0" : "-translate-x-full"
@@ -103,7 +99,6 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      {/* Desktop sidebar */}
       <aside className="hidden md:flex w-64 shrink-0 bg-ink text-bone flex-col border-r border-black/20">
         <Wordmark />
         {NavLinks}

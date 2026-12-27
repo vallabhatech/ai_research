@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "device": "auto",
+  "extractive": {
+    "max_sentences": 5,
+    "encoder_model": "sentence-transformers/all-MiniLM-L6-v2"
+  },
+  "abstractive": {
+    "model": "sshleifer/distilbart-cnn-12-6",
+    "max_input_tokens": 900,
+    "max_new_tokens": 160,
+    "min_new_tokens": 30
+  },
+  "evaluation": {
+    "dataset": "cnn_dailymail",
+    "dataset_config": "3.0.0",
+    "split": "test",
+    "samples": 100
+  }
+}
