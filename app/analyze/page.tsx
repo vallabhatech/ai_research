@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PaperAnalysis, researchApi, VerificationStatus } from "@/lib/research-api";
+import { DimensionStatus, PaperAnalysis, ReproducibilityReport, researchApi, VerificationStatus } from "@/lib/research-api";
 
 type ClaimFilter = "all" | VerificationStatus;
 
@@ -29,6 +29,11 @@ export default function AnalyzePage() {
   const [loading, setLoading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"summary" | "evidence" | "reproducibility">("summary");
+  const [reproducibility, setReproducibility] = useState<ReproducibilityReport | null>(null);
+  const [reproLoading, setReproLoading] = useState(false);
+  const [dimensionFilter, setDimensionFilter] = useState<"all" | DimensionStatus>("all");
+  const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!file) {
@@ -56,6 +61,19 @@ export default function AnalyzePage() {
     finally { setAsking(false); }
   }
 
+  async function analyzeReproducibility() {
+    if (!file) return;
+    setReproLoading(true);
+    setError(null);
+    try {
+      setReproducibility(await researchApi.analyzeReproducibility(file));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reproducibility analysis failed.");
+    } finally {
+      setReproLoading(false);
+    }
+  }
+
   const claims = analysis?.claim_verification.claims ?? [];
   const visibleClaims = claims.filter(claim => claimFilter === "all" || claim.status === claimFilter);
 
@@ -70,7 +88,7 @@ export default function AnalyzePage() {
       <section className="index-card p-5 mb-6">
         <label className="block access-no mb-2" htmlFor="paper-pdf">PDF FILE · MAX 20 MB</label>
         <input id="paper-pdf" type="file" accept="application/pdf" onChange={event => {
-          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setError(null);
+          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setReproducibility(null); setError(null);
         }} className="block w-full text-sm text-ink-muted" />
         <button onClick={analyze} disabled={!file || loading} className="mt-4 bg-ink text-bone px-5 py-3 text-sm rounded-sm disabled:opacity-40">
           {loading ? "Analyzing…" : "Analyze PDF"}
@@ -80,6 +98,123 @@ export default function AnalyzePage() {
       {error && <div role="alert" className="border border-stamp/40 bg-stamp/5 text-stamp text-sm px-4 py-3 rounded-sm mb-6">{error}</div>}
 
       {analysis && <>
+        <nav className="flex gap-2 mb-5" aria-label="Analysis sections">
+          {(["summary", "evidence", "reproducibility"] as const).map(tab => (
+            <button
+              key={tab}
+              type="button"
+              aria-current={activeTab === tab ? "page" : undefined}
+              onClick={() => setActiveTab(tab)}
+              className={`border px-3 py-2 text-sm ${activeTab === tab ? "bg-ink text-bone" : "hairline text-ink"}`}
+            >
+              {tab === "summary" ? "Summary" : tab === "evidence" ? "Evidence Analysis" : "Reproducibility"}
+            </button>
+          ))}
+        </nav>
+
+        {activeTab === "reproducibility" && (
+          <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="reproducibility-heading">
+            <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
+              <div>
+                <p className="access-no mb-2">METHODOLOGY COMPLETENESS</p>
+                <h2 id="reproducibility-heading" className="font-serif text-xl text-ink">Reproducibility audit</h2>
+              </div>
+              <button type="button" onClick={analyzeReproducibility} disabled={reproLoading} className="bg-ink text-bone px-4 py-2 text-sm rounded-sm disabled:opacity-40">
+                {reproLoading ? "Auditing…" : reproducibility ? "Run again" : "Audit reproducibility"}
+              </button>
+            </div>
+
+            {!reproducibility ? (
+              <p className="text-sm text-ink-muted" role="status">
+                {reproLoading ? "Extracting methodology artifacts and scoring 8 dimensions…" : "No reproducibility report yet. Run the audit for this PDF."}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
+                  <div className="border hairline p-4 col-span-2"><p className="access-no">SCORE</p><p className="text-3xl font-serif text-ink">{reproducibility.reproducibility_score}<span className="text-sm text-ink-muted"> / 100</span></p></div>
+                  <div className="border hairline p-3"><p className="access-no">READINESS</p><p className="text-sm text-ink mt-1">{reproducibility.readiness_band.replace(/_/g, " ")}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">PRESENT</p><p className="text-xl text-ink">{reproducibility.summary_counts.present}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">PARTIAL</p><p className="text-xl text-ink">{reproducibility.summary_counts.partial}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">MISSING</p><p className="text-xl text-ink">{reproducibility.summary_counts.missing}</p></div>
+                </div>
+                <p className="text-xs text-ink-muted mb-5">{reproducibility.score_note}</p>
+
+                <div className="mb-6">
+                  <p className="access-no mb-3">EXPERIMENT ARTIFACTS</p>
+                  {([
+                    ["datasets", "Datasets"], ["metrics", "Metrics"], ["hyperparameters", "Hyperparameters"],
+                    ["hardware", "Hardware"], ["frameworks", "Frameworks"], ["seeds_and_runs", "Seeds / Runs"],
+                  ] as const).map(([key, label]) => (
+                    <div key={key} className="mb-3">
+                      <p className="text-xs font-medium text-ink mb-1">{label}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {reproducibility.artifacts[key].length === 0 ? <span className="text-xs text-ink-muted">None detected</span> :
+                          reproducibility.artifacts[key].map((item, index) => (
+                            <span key={`${item.value}-${index}`} className="border hairline px-2 py-1 text-xs text-ink">
+                              {item.value}{item.page !== null ? ` · p. ${item.page}` : ""}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+                  <p className="text-xs font-medium text-ink mb-1">Repository URLs</p>
+                  <div className="flex flex-wrap gap-2">
+                    {reproducibility.artifacts.repositories.map((item, index) => (
+                      <a key={`${item.value}-${index}`} href={item.value} target="_blank" rel="noopener noreferrer" className="border hairline px-2 py-1 text-xs text-archive underline break-all">
+                        {item.value}{item.page !== null ? ` · p. ${item.page}` : ""}
+                      </a>
+                    ))}
+                    {reproducibility.artifacts.repositories.length === 0 && <span className="text-xs text-ink-muted">None detected</span>}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 mb-4" aria-label="Dimension status filters">
+                  {(["all", "present", "partial", "missing"] as const).map(filter => (
+                    <button key={filter} type="button" aria-label={`Show ${filter} dimensions`} aria-pressed={dimensionFilter === filter} onClick={() => setDimensionFilter(filter)} className={`border px-3 py-1.5 text-xs ${dimensionFilter === filter ? "bg-ink text-bone" : "hairline text-ink"}`}>
+                      {filter[0].toUpperCase() + filter.slice(1)}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-3 mb-6">
+                  {reproducibility.dimensions.filter(d => dimensionFilter === "all" || d.status === dimensionFilter).map(dimension => {
+                    const expanded = !!expandedDimensions[dimension.dimension];
+                    return (
+                      <article key={dimension.dimension} className="border hairline p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div><p className="text-sm font-medium text-ink">{dimension.label}</p><p className="text-xs text-ink-muted">Weight {dimension.weight} · {dimension.contribution_points} points</p></div>
+                          <button type="button" aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} ${dimension.label}`} onClick={() => setExpandedDimensions(prev => ({ ...prev, [dimension.dimension]: !expanded }))} className="border hairline px-2 py-1 text-xs text-ink">
+                            {dimension.status} · {expanded ? "Collapse" : "Expand"}
+                          </button>
+                        </div>
+                        <p className="text-sm text-ink-muted mt-2">{dimension.summary}</p>
+                        {expanded && (
+                          <div className="mt-3">
+                            {dimension.evidence.map((item, index) => (
+                              <blockquote key={index} className="border-l-2 border-archive/40 pl-3 mb-2">
+                                <p className="text-sm text-ink">“{item.text}”</p>
+                                <p className="text-xs text-ink-muted">{item.section ?? "Section unavailable"} · {item.page === null ? "Page unavailable" : `p. ${item.page}`}</p>
+                              </blockquote>
+                            ))}
+                            {dimension.missing_items.length > 0 && <p className="text-xs text-amber-800 mt-2">Missing: {dimension.missing_items.join(", ")}</p>}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <p className="access-no mb-3">MISSING DETAILS CHECKLIST</p>
+                  {reproducibility.missing_details_checklist.length === 0 ? <p className="text-sm text-ink-muted">No missing details flagged.</p> :
+                    <ol className="list-decimal pl-5 space-y-2">{reproducibility.missing_details_checklist.map((item, index) => <li key={index} className="text-sm text-ink">{item}</li>)}</ol>}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {activeTab !== "reproducibility" && <>
         <section className="index-card p-5 sm:p-7 mb-5">
           <p className="access-no mb-2">PAPER OVERVIEW · {analysis.page_count} PAGES</p>
           <h2 className="font-serif text-xl text-ink mb-2">{analysis.title}</h2>
@@ -242,6 +377,7 @@ export default function AnalyzePage() {
           <p className="text-sm text-ink-muted mt-2">Models/datasets mentioned: {analysis.models_and_datasets_mentions.join(", ") || "Not detected"}</p>
           <p className="text-sm text-ink-muted mt-2">Detected sections: {analysis.sections_detected.join(", ") || "None"}</p>
         </section>
+        </>}
       </>}
     </div>
   );

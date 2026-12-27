@@ -37,6 +37,45 @@ export type ClaimVerification = {
   claims: VerifiedClaim[];
   method_note: string;
 };
+export type DimensionStatus = "present" | "partial" | "missing";
+export type ReadinessBand = "high_readiness" | "moderate_readiness" | "low_readiness";
+export type ArtifactItem = {
+  value: string;
+  page: number | null;
+  section: string | null;
+  snippet: string;
+};
+export type ReproducibilityDimension = {
+  dimension: string;
+  label: string;
+  weight: number;
+  status: DimensionStatus;
+  contribution_points: number;
+  summary: string;
+  evidence: { text: string; page: number | null; section: string | null }[];
+  missing_items: string[];
+};
+export type ReproducibilityArtifacts = {
+  datasets: ArtifactItem[];
+  metrics: ArtifactItem[];
+  hyperparameters: ArtifactItem[];
+  hardware: ArtifactItem[];
+  frameworks: ArtifactItem[];
+  repositories: ArtifactItem[];
+  seeds_and_runs: ArtifactItem[];
+};
+export type ReproducibilityReport = {
+  document_id: string;
+  filename: string;
+  page_count: number;
+  reproducibility_score: number;
+  readiness_band: ReadinessBand;
+  score_note: string;
+  summary_counts: Record<DimensionStatus, number>;
+  dimensions: ReproducibilityDimension[];
+  artifacts: ReproducibilityArtifacts;
+  missing_details_checklist: string[];
+};
 export type PaperAnalysis = {
   filename: string;
   title: string;
@@ -117,6 +156,13 @@ export const researchApi = {
     const body = new FormData();
     body.append("file", file);
     return request<ClaimVerification>("/api/evidence/analyze", { method: "POST", body });
+  },
+  analyzeReproducibility(file: File): Promise<ReproducibilityReport> {
+    if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Choose a PDF file.");
+    if (file.size > 20 * 1024 * 1024) throw new Error("Choose a PDF smaller than 20 MB.");
+    const body = new FormData();
+    body.append("file", file);
+    return request<ReproducibilityReport>("/api/reproducibility/analyze", { method: "POST", body });
   },
   ask(question: string, pages: PaperAnalysis["pages"]) {
     return request<{ answer: string; sources: { score: number; text: string; page: number }[]; grounded: boolean }>(
