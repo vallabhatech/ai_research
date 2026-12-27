@@ -170,7 +170,6 @@ async def analyze_reproducibility_endpoint(file: UploadFile = File(...)):
     document["filename"] = filename
     return analyze_reproducibility(document)
 
-
 @app.post("/api/papers/summarize")
 def summarize_paper(request: SummarizeRequest):
     try:
