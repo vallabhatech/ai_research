@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,8 @@ from clone.src.evaluation import build_experiment_record  # noqa: E402
 from clone.src.claim_verification import analyze_claims  # noqa: E402
 from backend.reproducibility_engine import analyze_reproducibility  # noqa: E402
 from backend.research_gap_engine import analyze_research_gaps  # noqa: E402
+from backend.comparison_engine import compare_documents  # noqa: E402
+from backend.keywords_citations import extract_metadata  # noqa: E402
 from clone.src.pdf_analysis import analyze_paper, extract_pdf_bytes, identify_research_gaps  # noqa: E402
 from clone.src.qa import answer_from_document  # noqa: E402
 from clone.src.summarization import SummaryConfig, available_models, generate_summary  # noqa: E402
@@ -197,6 +200,29 @@ async def analyze_research_gaps_endpoint(
             raise HTTPException(status_code=422, detail=f"{name} must be a JSON object.")
         optional_reports.append(parsed)
     return analyze_research_gaps(document, *optional_reports)
+
+
+@app.post("/api/metadata/extract")
+async def extract_document_metadata(file: UploadFile = File(...)):
+    document, filename = await _load_pdf_upload(file)
+    document["filename"] = filename
+    document["document_id"] = uuid4().hex
+    return extract_metadata(document)
+
+
+@app.post("/api/compare/analyze")
+async def compare_uploaded_documents(files: list[UploadFile] = File(...)):
+    if not 2 <= len(files) <= 4:
+        raise HTTPException(status_code=400, detail="Upload between 2 and 4 PDF files to compare.")
+    documents = []
+    for file in files:
+        document, filename = await _load_pdf_upload(file)
+        document["filename"] = filename
+        documents.append(document)
+    try:
+        return compare_documents(documents)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/papers/summarize")
