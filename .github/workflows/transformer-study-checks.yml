@@ -1,0 +1,60 @@
+name: Transformer Study Checks
+
+on:
+  push:
+    branches: [main, "integration/**"]
+    paths:
+      - "clone/**"
+      - ".github/workflows/transformer-study-checks.yml"
+  pull_request:
+    paths:
+      - "clone/**"
+      - ".github/workflows/transformer-study-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile Python scripts
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import py_compile
+          scripts = sorted(Path("clone").glob("*.py"))
+          if not scripts:
+              raise SystemExit("No Python training scripts found in clone/")
+          for script in scripts:
+              py_compile.compile(str(script), doraise=True)
+              print(f"OK: {script}")
+          PY
+      - name: Validate Jupyter notebooks
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          notebooks = sorted(Path("clone").glob("*.ipynb"))
+          if not notebooks:
+              raise SystemExit("No notebooks found in clone/")
+          for notebook in notebooks:
+              with notebook.open(encoding="utf-8") as handle:
+                  data = json.load(handle)
+              if data.get("nbformat") != 4:
+                  raise SystemExit(f"Unsupported notebook format: {notebook}")
+              print(f"OK: {notebook}")
+          PY
+      - name: Check required project files
+        run: |
+          test -s clone/README.md
+          test -s clone/requirements.txt
+          test -s clone/LICENSE
+          echo "Study files are present."
