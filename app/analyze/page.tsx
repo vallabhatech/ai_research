@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DimensionStatus, PaperAnalysis, ReproducibilityReport, researchApi, VerificationStatus } from "@/lib/research-api";
+import { DimensionStatus, GapSourceType, PaperAnalysis, ReproducibilityReport, ResearchGapReport, researchApi, VerificationStatus } from "@/lib/research-api";
 
 type ClaimFilter = "all" | VerificationStatus;
 
@@ -29,11 +29,15 @@ export default function AnalyzePage() {
   const [loading, setLoading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"summary" | "evidence" | "reproducibility">("summary");
+  const [activeTab, setActiveTab] = useState<"summary" | "evidence" | "reproducibility" | "gaps">("summary");
   const [reproducibility, setReproducibility] = useState<ReproducibilityReport | null>(null);
+  const [gapReport, setGapReport] = useState<ResearchGapReport | null>(null);
   const [reproLoading, setReproLoading] = useState(false);
+  const [gapLoading, setGapLoading] = useState(false);
   const [dimensionFilter, setDimensionFilter] = useState<"all" | DimensionStatus>("all");
+  const [gapFilter, setGapFilter] = useState<"all" | "high" | GapSourceType>("all");
   const [expandedDimensions, setExpandedDimensions] = useState<Record<string, boolean>>({});
+  const [expandedGaps, setExpandedGaps] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!file) {
@@ -74,8 +78,24 @@ export default function AnalyzePage() {
     }
   }
 
+  async function analyzeResearchGaps() {
+    if (!file) return;
+    setGapLoading(true);
+    setError(null);
+    try {
+      setGapReport(await researchApi.analyzeResearchGaps(file, analysis?.claim_verification, reproducibility ?? undefined));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Research gap analysis failed.");
+    } finally {
+      setGapLoading(false);
+    }
+  }
+
   const claims = analysis?.claim_verification.claims ?? [];
   const visibleClaims = claims.filter(claim => claimFilter === "all" || claim.status === claimFilter);
+  const visibleGaps = gapReport?.research_gaps.filter(gap =>
+    gapFilter === "all" || (gapFilter === "high" ? gap.priority === "high" : gap.source_type === gapFilter),
+  ) ?? [];
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
@@ -88,7 +108,7 @@ export default function AnalyzePage() {
       <section className="index-card p-5 mb-6">
         <label className="block access-no mb-2" htmlFor="paper-pdf">PDF FILE · MAX 20 MB</label>
         <input id="paper-pdf" type="file" accept="application/pdf" onChange={event => {
-          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setReproducibility(null); setError(null);
+          setFile(event.target.files?.[0] ?? null); setAnalysis(null); setAnswer(null); setReproducibility(null); setGapReport(null); setError(null);
         }} className="block w-full text-sm text-ink-muted" />
         <button onClick={analyze} disabled={!file || loading} className="mt-4 bg-ink text-bone px-5 py-3 text-sm rounded-sm disabled:opacity-40">
           {loading ? "Analyzing…" : "Analyze PDF"}
@@ -99,7 +119,7 @@ export default function AnalyzePage() {
 
       {analysis && <>
         <nav className="flex gap-2 mb-5" aria-label="Analysis sections">
-          {(["summary", "evidence", "reproducibility"] as const).map(tab => (
+          {(["summary", "evidence", "reproducibility", "gaps"] as const).map(tab => (
             <button
               key={tab}
               type="button"
@@ -107,7 +127,7 @@ export default function AnalyzePage() {
               onClick={() => setActiveTab(tab)}
               className={`border px-3 py-2 text-sm ${activeTab === tab ? "bg-ink text-bone" : "hairline text-ink"}`}
             >
-              {tab === "summary" ? "Summary" : tab === "evidence" ? "Evidence Analysis" : "Reproducibility"}
+              {tab === "summary" ? "Summary" : tab === "evidence" ? "Evidence Analysis" : tab === "reproducibility" ? "Reproducibility" : "Research Gaps"}
             </button>
           ))}
         </nav>
@@ -214,7 +234,122 @@ export default function AnalyzePage() {
           </section>
         )}
 
-        {activeTab !== "reproducibility" && <>
+        {activeTab === "gaps" && (
+          <section className="index-card p-5 sm:p-7 mb-5" aria-labelledby="research-gaps-heading">
+            <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
+              <div>
+                <p className="access-no mb-2">CONTRIBUTIONS · LIMITATIONS · OPEN DIRECTIONS</p>
+                <h2 id="research-gaps-heading" className="font-serif text-xl text-ink">Research gap intelligence</h2>
+              </div>
+              <button type="button" onClick={analyzeResearchGaps} disabled={!file || gapLoading} className="bg-ink text-bone px-4 py-2 text-sm rounded-sm disabled:opacity-40">
+                {gapLoading ? "Analyzing…" : gapReport ? "Run again" : "Analyze research gaps"}
+              </button>
+            </div>
+            {!gapReport ? (
+              <p className="text-sm text-ink-muted" role="status">
+                {gapLoading ? "Extracting contributions, limitations, and research opportunities…" : file ? "No research-gap report yet. Run the analysis for this PDF." : "Upload a PDF to analyze its contributions and research gaps."}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-5" aria-label="Research gap summary counts">
+                  <div className="border hairline p-3"><p className="access-no">CONTRIBUTIONS</p><p className="text-lg text-ink">{gapReport.summary_counts.contributions}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">LIMITATIONS</p><p className="text-lg text-ink">{gapReport.summary_counts.limitations}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">FUTURE WORK</p><p className="text-lg text-ink">{gapReport.summary_counts.future_work}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">TOTAL GAPS</p><p className="text-lg text-ink">{gapReport.summary_counts.research_gaps}</p></div>
+                  <div className="border hairline p-3"><p className="access-no">HIGH PRIORITY</p><p className="text-lg text-ink">{gapReport.summary_counts.high_priority_gaps}</p></div>
+                </div>
+                <p className="text-xs text-ink-muted mb-6">{gapReport.gap_note}</p>
+
+                <section className="mb-6" aria-labelledby="contributions-heading">
+                  <p id="contributions-heading" className="access-no mb-3">KEY CLAIMED CONTRIBUTIONS</p>
+                  {gapReport.contributions.length === 0 ? <p className="text-sm text-ink-muted">No contribution statements were detected.</p> :
+                    <div className="space-y-3">{gapReport.contributions.map(item => (
+                      <article key={item.contribution_id} className="border hairline p-4">
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          <span className="border hairline px-2 py-1 text-xs text-ink">{item.contribution_type.replace(/_/g, " ")}</span>
+                          <span className="border hairline px-2 py-1 text-xs text-ink">{item.importance} importance</span>
+                        </div>
+                        <blockquote className="text-sm leading-relaxed text-ink">“{item.text}”</blockquote>
+                        <p className="text-xs text-ink-muted mt-2">{item.section ?? "Section unavailable"} · {item.page === null ? "Page unavailable" : `p. ${item.page}`}</p>
+                      </article>
+                    ))}</div>}
+                </section>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                  <section className="border hairline p-4" aria-labelledby="limitations-heading">
+                    <p id="limitations-heading" className="access-no mb-3">AUTHOR-STATED LIMITATIONS</p>
+                    {gapReport.limitations.length === 0 ? <p className="text-sm text-ink-muted">No explicit limitations were detected.</p> :
+                      <ul className="space-y-3">{gapReport.limitations.map(item => (
+                        <li key={item.limitation_id}>
+                          <p className="text-xs text-archive mb-1">{item.category.replace(/_/g, " ")}</p>
+                          <blockquote className="text-sm text-ink">“{item.text}”</blockquote>
+                          <p className="text-xs text-ink-muted mt-1">{item.section ?? "Section unavailable"} · {item.page === null ? "Page unavailable" : `p. ${item.page}`}</p>
+                        </li>
+                      ))}</ul>}
+                  </section>
+                  <section className="border hairline p-4" aria-labelledby="future-work-heading">
+                    <p id="future-work-heading" className="access-no mb-3">FUTURE WORK & OPEN QUESTIONS</p>
+                    {gapReport.future_work.length === 0 ? <p className="text-sm text-ink-muted">No future-work statements were detected.</p> :
+                      <ul className="space-y-3">{gapReport.future_work.map(item => (
+                        <li key={item.future_id}>
+                          <blockquote className="text-sm text-ink">“{item.text}”</blockquote>
+                          <p className="text-xs text-ink-muted mt-1">{item.section ?? "Section unavailable"} · {item.page === null ? "Page unavailable" : `p. ${item.page}`}</p>
+                        </li>
+                      ))}</ul>}
+                  </section>
+                </div>
+
+                <section aria-labelledby="actionable-gaps-heading">
+                  <p id="actionable-gaps-heading" className="access-no mb-3">ACTIONABLE RESEARCH GAPS</p>
+                  <div className="flex flex-wrap gap-2 mb-4" aria-label="Research gap filters">
+                    {([
+                      ["all", "All"], ["high", "High priority"], ["author_stated", "Author stated"],
+                      ["evidence_gap", "Evidence gap"], ["reproducibility_gap", "Reproducibility gap"],
+                    ] as const).map(([filter, label]) => (
+                      <button key={filter} type="button" aria-pressed={gapFilter === filter} onClick={() => setGapFilter(filter)} className={`border px-3 py-1.5 text-xs ${gapFilter === filter ? "bg-ink text-bone" : "hairline text-ink"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {visibleGaps.length === 0 ? <p className="text-sm text-ink-muted" role="status">{gapReport.research_gaps.length === 0 ? "No grounded research gaps were identified from this paper and the supplied analysis signals." : "No gaps match this filter."}</p> :
+                    <div className="space-y-3" aria-live="polite">{visibleGaps.map(gap => {
+                      const expanded = !!expandedGaps[gap.gap_id];
+                      return (
+                        <article key={gap.gap_id} className="border hairline p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <h3 className="text-sm font-medium text-ink">{gap.title}</h3>
+                              <p className="text-xs text-ink-muted mt-1">{gap.source_type.replace(/_/g, " ")} · {gap.priority} priority</p>
+                            </div>
+                            <button type="button" aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} ${gap.title}`} onClick={() => setExpandedGaps(prev => ({ ...prev, [gap.gap_id]: !expanded }))} className="border hairline px-2 py-1 text-xs text-ink">
+                              {expanded ? "Collapse" : "View details"}
+                            </button>
+                          </div>
+                          <p className="text-sm text-ink-muted mt-2">{gap.description}</p>
+                          {expanded && (
+                            <div className="mt-4 border-t hairline pt-3">
+                              <p className="access-no mb-2">SUGGESTED DIRECTION</p>
+                              <p className="text-sm text-ink mb-4">{gap.suggested_direction}</p>
+                              <p className="access-no mb-2">SUPPORTING EVIDENCE</p>
+                              {gap.evidence.length === 0 ? <p className="text-sm text-ink-muted">The linked analysis signal did not include a direct passage from the PDF.</p> :
+                                <ul className="space-y-3">{gap.evidence.map((item, index) => (
+                                  <li key={`${gap.gap_id}-evidence-${index}`} className="border-l-2 border-archive/40 pl-3">
+                                    <blockquote className="text-sm text-ink">“{item.text}”</blockquote>
+                                    <p className="text-xs text-ink-muted mt-1">{item.section ?? "Section unavailable"} · {item.page === null ? "Page unavailable" : `p. ${item.page}`}</p>
+                                  </li>
+                                ))}</ul>}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}</div>}
+                </section>
+              </>
+            )}
+          </section>
+        )}
+
+        {activeTab !== "reproducibility" && activeTab !== "gaps" && <>
         <section className="index-card p-5 sm:p-7 mb-5">
           <p className="access-no mb-2">PAPER OVERVIEW · {analysis.page_count} PAGES</p>
           <h2 className="font-serif text-xl text-ink mb-2">{analysis.title}</h2>

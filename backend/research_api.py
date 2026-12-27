@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import os
+import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -28,6 +29,7 @@ if str(REPO_ROOT) not in sys.path:
 from clone.src.evaluation import build_experiment_record  # noqa: E402
 from clone.src.claim_verification import analyze_claims  # noqa: E402
 from backend.reproducibility_engine import analyze_reproducibility  # noqa: E402
+from backend.research_gap_engine import analyze_research_gaps  # noqa: E402
 from clone.src.pdf_analysis import analyze_paper, extract_pdf_bytes, identify_research_gaps  # noqa: E402
 from clone.src.qa import answer_from_document  # noqa: E402
 from clone.src.summarization import SummaryConfig, available_models, generate_summary  # noqa: E402
@@ -169,6 +171,33 @@ async def analyze_reproducibility_endpoint(file: UploadFile = File(...)):
     document, filename = await _load_pdf_upload(file)
     document["filename"] = filename
     return analyze_reproducibility(document)
+
+
+@app.post("/api/gaps/analyze")
+async def analyze_research_gaps_endpoint(
+    file: UploadFile = File(...),
+    evidence_report: str | None = Form(default=None),
+    reproducibility_report: str | None = Form(default=None),
+):
+    document, filename = await _load_pdf_upload(file)
+    document["filename"] = filename
+    optional_reports = []
+    for name, value in (
+        ("evidence_report", evidence_report),
+        ("reproducibility_report", reproducibility_report),
+    ):
+        if value is None:
+            optional_reports.append(None)
+            continue
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail=f"{name} must be valid JSON.") from exc
+        if not isinstance(parsed, dict):
+            raise HTTPException(status_code=422, detail=f"{name} must be a JSON object.")
+        optional_reports.append(parsed)
+    return analyze_research_gaps(document, *optional_reports)
+
 
 @app.post("/api/papers/summarize")
 def summarize_paper(request: SummarizeRequest):

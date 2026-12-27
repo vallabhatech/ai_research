@@ -76,6 +76,55 @@ export type ReproducibilityReport = {
   artifacts: ReproducibilityArtifacts;
   missing_details_checklist: string[];
 };
+export type ContributionItem = {
+  contribution_id: string;
+  text: string;
+  contribution_type: "method" | "dataset" | "benchmark" | "theory" | "system" | "empirical_finding" | "other";
+  importance: "high" | "medium";
+  page: number | null;
+  section: string | null;
+};
+export type LimitationItem = {
+  limitation_id: string;
+  text: string;
+  category: "scope" | "data" | "compute" | "methodology" | "generalizability" | "ethical_bias" | "other";
+  page: number | null;
+  section: string | null;
+};
+export type FutureWorkItem = {
+  future_id: string;
+  text: string;
+  page: number | null;
+  section: string | null;
+};
+export type GapSourceType = "author_stated" | "evidence_gap" | "reproducibility_gap";
+export type GapPriority = "high" | "medium" | "low";
+export type ResearchGapItem = {
+  gap_id: string;
+  title: string;
+  description: string;
+  source_type: GapSourceType;
+  priority: GapPriority;
+  suggested_direction: string;
+  evidence: { text: string; page: number | null; section: string | null }[];
+};
+export type ResearchGapReport = {
+  document_id: string;
+  filename: string;
+  page_count: number;
+  gap_note: string;
+  summary_counts: {
+    contributions: number;
+    limitations: number;
+    future_work: number;
+    research_gaps: number;
+    high_priority_gaps: number;
+  };
+  contributions: ContributionItem[];
+  limitations: LimitationItem[];
+  future_work: FutureWorkItem[];
+  research_gaps: ResearchGapItem[];
+};
 export type PaperAnalysis = {
   filename: string;
   title: string;
@@ -163,6 +212,19 @@ export const researchApi = {
     const body = new FormData();
     body.append("file", file);
     return request<ReproducibilityReport>("/api/reproducibility/analyze", { method: "POST", body });
+  },
+  analyzeResearchGaps(
+    file: File,
+    evidenceReport?: ClaimVerification,
+    reproducibilityReport?: ReproducibilityReport,
+  ): Promise<ResearchGapReport> {
+    if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Choose a PDF file.");
+    if (file.size > 20 * 1024 * 1024) throw new Error("Choose a PDF smaller than 20 MB.");
+    const body = new FormData();
+    body.append("file", file);
+    if (evidenceReport) body.append("evidence_report", JSON.stringify(evidenceReport));
+    if (reproducibilityReport) body.append("reproducibility_report", JSON.stringify(reproducibilityReport));
+    return request<ResearchGapReport>("/api/gaps/analyze", { method: "POST", body });
   },
   ask(question: string, pages: PaperAnalysis["pages"]) {
     return request<{ answer: string; sources: { score: number; text: string; page: number }[]; grounded: boolean }>(
