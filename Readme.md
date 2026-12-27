@@ -68,3 +68,5 @@ The default GitHub Actions check validates Python syntax, notebook JSON, determi
 Upstream metrics remain upstream-reported until independently reproduced. New results must record model, dataset/split, seed, configuration, execution environment, and latency. Scanned PDFs without selectable text are rejected clearly; OCR is not included. Section detection and author-claim extraction are heuristic and require source-PDF review. Technical strengths/weaknesses are not invented automatically. Model weights and large datasets are not committed to Git.
 
 See [\`clone/README.md\`](clone/README.md) and [\`clone/UPSTREAM.md\`](clone/UPSTREAM.md) for model, dataset, attribution, and reproducibility details.
+
+For the verified architecture, API contracts, runtime configuration, file inventory, and operations runbook, see [\`ARCHITECTURE.md\`](ARCHITECTURE.md).

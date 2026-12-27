@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import sys
 import time
 from pathlib import Path
@@ -11,6 +12,14 @@ from typing import Literal
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+if __package__:
+    from .logging_config import configure_logging
+else:
+    from logging_config import configure_logging
+
+configure_logging()
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -28,6 +37,44 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=Fals
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_PDF_UPLOAD_BYTES", str(20 * 1024 * 1024)))
 MAX_PDF_PAGES = int(os.environ.get("MAX_PDF_PAGES", "300"))
+
+
+@app.middleware("http")
+async def log_request(request, call_next):
+    started = time.perf_counter()
+    context = {"method": request.method, "path": request.url.path}
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("Unhandled request failure", extra={"event": "request_failed", "context": context})
+        raise
+
+    context["status_code"] = response.status_code
+    context["duration_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    if response.status_code >= 500:
+        logger.error("Request completed", extra={"event": "request_completed", "context": context})
+    elif response.status_code >= 400:
+        logger.warning("Request completed", extra={"event": "request_completed", "context": context})
+    else:
+        logger.info("Request completed", extra={"event": "request_completed", "context": context})
+    return response
+
+
+@app.on_event("startup")
+async def log_startup():
+    logger.info(
+        "Research document API started",
+        extra={"event": "application_started", "context": {
+            "allowed_origin_count": len(origins),
+            "max_upload_bytes": MAX_UPLOAD_BYTES,
+            "max_pdf_pages": MAX_PDF_PAGES,
+        }},
+    )
+
+
+@app.on_event("shutdown")
+async def log_shutdown():
+    logger.info("Research document API stopped", extra={"event": "application_stopped"})
 
 
 class SummarizeRequest(BaseModel):
@@ -87,8 +134,10 @@ async def analyze_pdf(file: UploadFile = File(...)):
         analysis["research_gaps"] = identify_research_gaps(analysis)
         return analysis
     except ValueError as exc:
+        logger.exception("PDF analysis rejected", extra={"event": "pdf_analysis_rejected"})
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
+        logger.exception("PDF analysis unavailable", extra={"event": "pdf_analysis_unavailable"})
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
@@ -99,8 +148,10 @@ def summarize_paper(request: SummarizeRequest):
                                max_sentences=request.max_sentences, max_new_tokens=request.max_new_tokens)
         return generate_summary(request.text, config)
     except ValueError as exc:
+        logger.exception("Summarization request rejected", extra={"event": "summarization_rejected"})
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
+        logger.exception("Summarization backend unavailable", extra={"event": "summarization_unavailable"})
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
@@ -124,4 +175,5 @@ def run_evaluation(request: EvaluationRequest):
             seed=request.seed, hardware=request.hardware, config=request.configuration,
             elapsed_seconds=request.elapsed_seconds, include_bertscore=request.include_bertscore)
     except RuntimeError as exc:
+        logger.exception("Evaluation backend unavailable", extra={"event": "evaluation_unavailable"})
         raise HTTPException(status_code=503, detail=str(exc)) from exc

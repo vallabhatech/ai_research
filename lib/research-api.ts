@@ -1,3 +1,5 @@
+import { logClientEvent } from "./client-logging";
+
 export type EvidenceItem = { text: string; page: number };
 export type PaperAnalysis = {
   filename: string;
@@ -34,16 +36,33 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   if (!API_BASE) {
     throw new Error("Research analysis API is not configured. Set NEXT_PUBLIC_RESEARCH_API_URL and start backend/research_api.py.");
   }
+  const started = performance.now();
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, init);
   } catch {
+    logClientEvent("error", "lib/research-api.ts", "request_failed", {
+      path,
+      duration_ms: Math.round((performance.now() - started) * 100) / 100,
+      reason: "network",
+    });
     throw new Error("Research analysis API is unreachable. Check the backend URL and that the API is running.");
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    logClientEvent("error", "lib/research-api.ts", "request_failed", {
+      path,
+      status_code: response.status,
+      duration_ms: Math.round((performance.now() - started) * 100) / 100,
+      reason: "http",
+    });
     throw new Error(typeof payload.detail === "string" ? payload.detail : `Research API request failed (${response.status}).`);
   }
+  logClientEvent("info", "lib/research-api.ts", "request_completed", {
+    path,
+    status_code: response.status,
+    duration_ms: Math.round((performance.now() - started) * 100) / 100,
+  });
   return payload as T;
 }
 
