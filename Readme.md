@@ -90,13 +90,12 @@ Upstream metrics remain upstream-reported until independently reproduced. New re
 
 See [\`clone/README.md\`](clone/README.md) and [\`clone/UPSTREAM.md\`](clone/UPSTREAM.md) for model, dataset, attribution, and reproducibility details.
 
-For the Part 2 methodology completeness audit, API contract, scoring formula, and limitations,
-see [\`REPRODUCIBILITY.md\`](REPRODUCIBILITY.md).
+## Research Intelligence Suite — Parts 1–5
 
-For Part 3 contribution, limitation, and grounded research-gap extraction, see
-[\`RESEARCH_GAPS.md\`](RESEARCH_GAPS.md).
-
-For Part 4 keyword and citation extraction, multi-paper comparison, API contracts,
-and interpretation limits, see [\`MULTI_DOC_COMPARISON.md\`](MULTI_DOC_COMPARISON.md).
+- [Part 1 — Claim-to-Evidence review](#claim-to-evidence-review)
+- [Part 2 — Reproducibility and methodology audit](REPRODUCIBILITY.md)
+- [Part 3 — Contributions, limitations, and research gaps](RESEARCH_GAPS.md)
+- [Part 4 — Keywords, citations, and multi-paper comparison](MULTI_DOC_COMPARISON.md)
+- [Part 5 — Evaluation metrics and ablation runner](EVALUATION.md)
 
 For the verified architecture, API contracts, runtime configuration, file inventory, and operations runbook, see [\`ARCHITECTURE.md\`](ARCHITECTURE.md).
