@@ -12,10 +12,31 @@ const NAV = [
   { href: "/analyze", label: "Analyze", desc: "Inspect a research paper" },
 ];
 
+function BrandMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-archive/50 bg-archive/10 text-archive"
+    >
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="2.2" />
+        <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-35 12 12)" />
+        <circle cx="19.2" cy="6.8" r="1.2" fill="currentColor" stroke="none" />
+      </svg>
+    </span>
+  );
+}
+
 function Wordmark() {
   return (
     <div className="px-6 pt-8 pb-6 border-b border-white/10">
-      <p className="access-no text-archive-soft/70">ML-ARXIV ARCHIVE</p>
+      <div className="mb-4 flex items-center gap-3">
+        <BrandMark />
+        <div>
+          <p className="access-no text-archive-soft/70">ML-ARXIV ARCHIVE</p>
+          <p className="text-[10px] tracking-[0.2em] text-bone/40">EVIDENCE · DISCOVERY</p>
+        </div>
+      </div>
       <h1 className="font-serif text-2xl leading-tight mt-1">
         Research
         <br />
@@ -65,7 +86,10 @@ export default function Sidebar() {
   return (
     <>
       <div className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-4 bg-ink text-bone px-4 py-3 border-b border-black/20">
-        <h1 className="font-serif text-lg leading-tight truncate">Research Assistant</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <BrandMark />
+          <h1 className="font-serif text-lg leading-tight truncate">Research Assistant</h1>
+        </div>
         <button
           type="button"
           aria-label={open ? "Close navigation menu" : "Open navigation menu"}
